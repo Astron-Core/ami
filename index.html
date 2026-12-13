@@ -1,0 +1,1726 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>AMI AI HUD — TravelFlow</title>
+</head>
+<body>
+<style>
+  .gh-login-wrap { min-height: 100vh; display: flex; align-items: center; justify-content: center; padding: 20px; background: radial-gradient(ellipse at 50% 30%, #0b2230 0%, #050b10 70%); }
+  .gh-login-wrap[hidden] { display: none; }
+  .gh-login-card { width: min(380px, 100%); padding: 28px 24px; border-radius: 16px; border: 1px solid rgba(64,200,255,.28); background: rgba(10,30,42,.78); box-shadow: 0 20px 60px rgba(0,0,0,.65), 0 0 32px rgba(64,200,255,.12); display: flex; flex-direction: column; gap: 14px; }
+  .gh-login-title { text-align: center; font-family: "Cascadia Mono", monospace; font-size: 26px; font-weight: 700; letter-spacing: .35em; color: #fbbf24; text-shadow: 0 0 16px rgba(251,191,36,.45); }
+  .gh-login-sub { text-align: center; font-size: 12.5px; color: #6e93a6; margin-top: -6px; }
+  .gh-login-card input { width: 100%; box-sizing: border-box; min-height: 44px; border-radius: 10px; border: 1px solid rgba(64,200,255,.25); background: rgba(5,20,28,.85); color: #d8f3ff; padding: 0 12px; font-size: 14px; }
+  .gh-login-card input:focus { outline: 2px solid #40c8ff; }
+  .gh-login-btn { min-height: 44px; border-radius: 10px; border: none; background: linear-gradient(135deg, #40c8ff, #0284c7); color: #031520; font-weight: 700; font-size: 14px; cursor: pointer; }
+  .gh-login-btn:disabled { opacity: .55; cursor: wait; }
+  .gh-login-err { min-height: 1.2em; text-align: center; font-size: 12.5px; color: #ff5d6c; }
+</style>
+<div id="gh-login-wrap" class="gh-login-wrap">
+  <form id="gh-login-form" class="gh-login-card">
+    <div class="gh-login-title">AMI</div>
+    <div class="gh-login-sub">TravelFlow AI Assistant · GitHub Pages</div>
+    <input id="gh-user" type="text" placeholder="Username" autocomplete="username">
+    <input id="gh-pass" type="password" placeholder="Password" autocomplete="current-password">
+    <button id="gh-login-btn" class="gh-login-btn" type="submit">เข้าสู่ระบบ AMI</button>
+    <div id="gh-login-err" class="gh-login-err"></div>
+  </form>
+</div>
+<!-- ============================================================
+     Page_AMI.html — AMI AI HUD Interface (SuperAdmin / Admin only)
+     ============================================================ -->
+<style>
+  :root {
+    --hud-bg: #050b10;
+    --hud-panel: rgba(10, 30, 42, .72);
+    --hud-line: rgba(64, 200, 255, .22);
+    --hud-cyan: #40c8ff;
+    --hud-cyan-dim: #1d6f8f;
+    --hud-text: #d8f3ff;
+    --hud-dim: #6e93a6;
+    --hud-ok: #3ddc97;
+    --hud-warn: #f5c451;
+    --hud-bad: #ff5d6c;
+    --hud-cloud: #c08bff;
+    --mono: "Cascadia Mono", "Consolas", "Menlo", monospace;
+  }
+
+  /* Fullscreen HUD mode when active */
+  body.ami-mode #sidebar,
+  body.ami-mode #header,
+  body.ami-mode #overlay { display: none !important; }
+  body.ami-mode #main-content {
+    margin: 0 !important;
+    padding: 0 !important;
+    height: 100vh !important;
+    max-width: 100% !important;
+    overflow: hidden !important;
+  }
+  html, body { margin: 0; padding: 0; height: 100%; background: #050b10; color: #d8f3ff; font-family: "Noto Sans Thai", "Leelawadee UI", sans-serif; } #ami-hud-root {
+    display: flex !important;
+    flex-direction: column;
+    height: 100vh;
+    width: 100%;
+    font-family: "Noto Sans Thai", "Leelawadee UI", "DM Sans", sans-serif;
+  }
+
+  .hud-root { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+  .hud { position: relative; flex: 1; min-height: 0; display: grid; color: var(--hud-text);
+    background: radial-gradient(ellipse at 50% 30%, #0b2230 0%, var(--hud-bg) 65%);
+    grid-template-columns: minmax(0, 1fr); grid-template-rows: auto auto 1fr auto auto; overflow: hidden; }
+  .hud::before { content: ""; position: absolute; inset: 0; pointer-events: none; opacity: .35;
+    background-image: linear-gradient(var(--hud-line) 1px, transparent 1px), linear-gradient(90deg, var(--hud-line) 1px, transparent 1px);
+    background-size: 48px 48px; mask-image: radial-gradient(ellipse at 50% 35%, #000 20%, transparent 75%);
+    -webkit-mask-image: radial-gradient(ellipse at 50% 35%, #000 20%, transparent 75%); }
+  .hud > * { position: relative; }
+
+  /* Top strip */
+  .hud-top { display: flex; align-items: center; gap: 10px; padding: 10px 14px; border-bottom: 1px solid var(--hud-line); font-family: var(--mono); font-size: 12px; letter-spacing: .08em; flex-wrap: wrap; row-gap: 8px; }
+  .hud-brand { font-size: 18px; font-weight: 700; letter-spacing: .3em; color: var(--hud-cyan); text-shadow: 0 0 12px rgba(64, 200, 255, .6); }
+  .hud-dot { width: 9px; height: 9px; border-radius: 50%; background: var(--hud-dim); box-shadow: 0 0 8px currentColor; flex: none; }
+  .hud-dot.ok { background: var(--hud-ok); color: var(--hud-ok); }
+  .hud-dot.bad { background: var(--hud-bad); color: var(--hud-bad); }
+  .hud-top .grow { flex: 1; }
+  .hud-clock { font-size: 15px; color: var(--hud-text); }
+  .hud-weather { color: var(--hud-dim); white-space: nowrap; }
+  .hud-icon { min-width: 40px; min-height: 40px; padding: 0 10px; border-radius: 10px; border: 1px solid var(--hud-line); background: var(--hud-panel); color: var(--hud-cyan); font-size: 16px; cursor: pointer; }
+  .hud-icon.on { border-color: var(--hud-cyan); box-shadow: 0 0 10px rgba(64, 200, 255, .5) inset; }
+  .hud-top select { min-width: 0; flex: 0 1 320px; }
+  .hud-side, .hud-log { scrollbar-width: thin; scrollbar-color: var(--hud-cyan-dim) transparent; }
+  @media (max-width: 640px) {
+    .hud-weather { display: none; }
+    .hud-top select { order: 10; flex: 1 1 100%; }
+  }
+
+  /* Orb (Sphere #036 — wireframe / gold-core) */
+  .hud-core { display: flex; flex-direction: column; align-items: center; padding: 10px 0 4px; transition: padding .3s; }
+  .hud-orb { position: relative; width: 190px; height: 190px; cursor: pointer; transition: width .3s, height .3s, filter .3s; -webkit-tap-highlight-color: transparent; }
+  .hud-orb canvas { width: 100%; height: 100%; display: block; pointer-events: none; }
+  .hud.compact .hud-orb { width: 108px; height: 108px; }
+  .hud.compact .hud-core { padding: 4px 0 2px; }
+  .hud-state { margin-top: 4px; font-family: var(--mono); font-size: 12px; letter-spacing: .35em; color: #fbbf24; min-height: 1.4em; transition: color .25s; }
+  .hud[data-state="off"] .hud-orb { filter: grayscale(1) brightness(.45); }
+  .hud[data-state="off"] .hud-state { color: var(--hud-dim); }
+  .hud[data-state="listening"] .hud-state { color: var(--hud-ok); }
+  .hud[data-state="thinking"] .hud-state { color: var(--hud-cyan); }
+  .hud[data-state="speaking"] .hud-state { color: #fef3c7; }
+
+  @keyframes hud-spin { to { transform: rotate(360deg); } }
+  @keyframes hud-breathe { 50% { transform: scale(1.05); } }
+  @keyframes hud-pulse { 50% { transform: scale(1.12); } }
+  @keyframes hud-talk { from { transform: scale(.96); } to { transform: scale(1.1); } }
+  @keyframes hud-ripple { from { transform: scale(1); opacity: .9; } to { transform: scale(1.18); opacity: 0; } }
+
+  /* Log */
+  .hud-log { min-height: 0; overflow-y: auto; padding: 10px 14px; display: flex; flex-direction: column; gap: 10px; -webkit-overflow-scrolling: touch; }
+  .hud-entry { max-width: 92%; padding: 9px 13px; border-radius: 12px; white-space: pre-wrap; overflow-wrap: anywhere; line-height: 1.55; }
+  .hud-entry .who { display: block; font-family: var(--mono); font-size: 11px; letter-spacing: .12em; color: var(--hud-dim); margin-bottom: 2px; }
+  .hud-entry.user { align-self: flex-end; background: rgba(64, 200, 255, .14); border: 1px solid rgba(64, 200, 255, .35); color: var(--hud-text); }
+  .hud-entry.assistant { align-self: flex-start; background: var(--hud-panel); border: 1px solid var(--hud-line); color: var(--hud-text); }
+  .hud-entry.assistant.cloud { border-color: rgba(192, 139, 255, .55); }
+  .hud-entry.assistant.cloud .who { color: var(--hud-cloud); }
+  .hud-entry.system { align-self: center; background: transparent; color: var(--hud-dim); font-size: 13px; padding: 2px 8px; }
+  .hud-entry.incomplete::after { content: " (ไม่สมบูรณ์)"; color: var(--hud-warn); }
+  .hud-entry.err { border-color: var(--hud-bad); color: var(--hud-bad); }
+  .hud-interim { align-self: flex-end; color: var(--hud-dim); font-style: italic; }
+
+  .hud-msg { min-height: 1.3em; padding: 0 14px; font-size: 13px; color: var(--hud-dim); }
+  .hud-msg.err { color: var(--hud-bad); }
+
+  /* Composer */
+  .hud-composer { display: flex; gap: 8px; padding: 8px 12px 12px; border-top: 1px solid var(--hud-line); align-items: flex-end; }
+  .hud-composer textarea { flex: 1; min-height: 48px; max-height: 35vh; resize: none; border-radius: 12px; border: 1px solid var(--hud-line);
+    background: rgba(5, 20, 28, .85); color: var(--hud-text); padding: 11px 14px; font: inherit; }
+  .hud-composer textarea:focus { outline: 2px solid var(--hud-cyan); outline-offset: 1px; }
+  .hud-btn { min-height: 44px; min-width: 52px; border-radius: 12px; border: 1px solid var(--hud-line); background: var(--hud-panel); color: var(--hud-text); font: inherit; cursor: pointer; padding: 0 14px; }
+  .hud-btn.primary { background: var(--hud-cyan); border-color: var(--hud-cyan); color: #032130; font-weight: 700; }
+  .hud-btn.mic { font-size: 20px; }
+  .hud-btn.mic.live { background: var(--hud-ok); border-color: var(--hud-ok); color: #03140c; animation: hud-pulse 1s ease-in-out infinite; }
+  .hud-btn.danger { border-color: var(--hud-bad); color: var(--hud-bad); }
+  .hud-btn:disabled { opacity: .45; cursor: not-allowed; }
+  .hud select { min-height: 40px; border-radius: 10px; border: 1px solid var(--hud-line); background: #0a1e2a; color: var(--hud-text); font: inherit; font-size: 13px; padding: 0 8px; }
+
+  /* Side panel */
+  .hud-side { position: absolute; inset: 0; z-index: 6; background: rgba(3, 10, 14, .97); display: flex; flex-direction: column; gap: 12px; padding: 14px; overflow-y: auto; }
+  .hud-side[hidden] { display: none; }
+  .hud-side h3 { margin: 0; font-family: var(--mono); font-size: 12px; letter-spacing: .25em; color: var(--hud-cyan); font-weight: 600; }
+  .hud-card { border: 1px solid var(--hud-line); border-radius: 12px; padding: 10px 12px; background: var(--hud-panel); display: flex; flex-direction: column; gap: 8px; }
+  .hud-kv { font-family: var(--mono); font-size: 12px; color: var(--hud-dim); display: flex; justify-content: space-between; gap: 8px; }
+  .hud-kv b { color: var(--hud-text); font-weight: 600; text-align: right; overflow-wrap: anywhere; }
+  .hud-kv b.ok { color: var(--hud-ok); }
+  .hud-kv b.bad { color: var(--hud-bad); }
+  .hud-list { display: flex; flex-direction: column; gap: 6px; }
+  .hud-list button { text-align: left; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-height: 40px; }
+  .hud-note { font-size: 12px; color: var(--hud-dim); line-height: 1.5; }
+  .hud-toggle { display: flex; align-items: center; justify-content: space-between; gap: 10px; font-size: 14px; color: var(--hud-text); }
+  .hud-toggle input { width: 20px; height: 20px; min-height: 0; accent-color: var(--hud-cyan); }
+  .hud-mail-item { font-size: 12px; border-top: 1px solid var(--hud-line); padding-top: 6px; }
+  .hud-mail-item.unread { font-weight: 700; }
+  .hud-mail-item .from { color: var(--hud-cyan); font-size: 11px; }
+  .hud-close { align-self: flex-end; }
+
+  .hud-brand { cursor: pointer; user-select: none; transition: text-shadow .2s, transform .15s; }
+  .hud-brand:hover { text-shadow: 0 0 18px rgba(64, 200, 255, .95); transform: scale(1.03); }
+
+  /* Entry feedback & auto-learned badge */
+  .ami-actions { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; padding-top: 6px; border-top: 1px solid rgba(64, 200, 255, .12); }
+  .ami-act-btn { font-size: 11px; padding: 3px 9px; border-radius: 8px; border: 1px solid var(--hud-line); background: rgba(5, 20, 28, .7); color: var(--hud-dim); cursor: pointer; }
+  .ami-act-btn:hover { border-color: var(--hud-cyan); color: var(--hud-cyan); }
+  .ami-act-btn.done { border-color: var(--hud-ok); color: var(--hud-ok); cursor: default; }
+  .ami-learned-badge { margin-top: 8px; padding: 5px 10px; border-radius: 8px; background: rgba(61, 220, 151, .12); border: 1px solid rgba(61, 220, 151, .45); color: var(--hud-ok); font-size: 12px; cursor: pointer; }
+
+  /* AMI_RULES Modal */
+  .ami-modal-backdrop { position: fixed; inset: 0; z-index: 9999; background: rgba(2, 8, 14, .82); backdrop-filter: blur(6px); display: flex; align-items: center; justify-content: center; padding: 16px; }
+  .ami-modal-backdrop[hidden] { display: none; }
+  .ami-modal { width: min(760px, 100%); max-height: 88vh; display: flex; flex-direction: column; gap: 12px; background: #071620; border: 1px solid var(--hud-cyan-dim); border-radius: 14px; padding: 16px; color: var(--hud-text); box-shadow: 0 20px 60px rgba(0,0,0,.7), 0 0 30px rgba(64,200,255,.15); }
+  .ami-modal-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; border-bottom: 1px solid var(--hud-line); padding-bottom: 10px; }
+  .ami-modal-head h2 { margin: 0; font-family: var(--mono); font-size: 15px; letter-spacing: .15em; color: var(--hud-cyan); }
+  .ami-modal-body { flex: 1; overflow-y: auto; display: flex; flex-direction: column; gap: 10px; padding-right: 4px; }
+  .ami-rule-form { display: grid; grid-template-columns: 140px 1fr; gap: 8px; padding: 10px; border: 1px solid var(--hud-line); border-radius: 10px; background: rgba(10, 30, 42, .55); }
+  .ami-rule-form textarea { grid-column: 1 / -1; min-height: 62px; resize: vertical; border-radius: 8px; border: 1px solid var(--hud-line); background: rgba(5, 20, 28, .85); color: var(--hud-text); padding: 8px 10px; font: inherit; font-size: 13px; }
+  .ami-rule-form input, .ami-rule-form select { min-height: 36px; border-radius: 8px; border: 1px solid var(--hud-line); background: rgba(5, 20, 28, .85); color: var(--hud-text); padding: 0 8px; font: inherit; font-size: 13px; }
+  .ami-rule-form-actions { grid-column: 1 / -1; display: flex; gap: 8px; justify-content: flex-end; }
+  .ami-rule-item { border: 1px solid var(--hud-line); border-radius: 10px; padding: 10px 12px; background: rgba(10, 30, 42, .45); display: flex; flex-direction: column; gap: 6px; }
+  .ami-rule-item.off { opacity: .55; }
+  .ami-rule-top { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
+  .ami-pill { font-family: var(--mono); font-size: 10px; padding: 2px 7px; border-radius: 6px; border: 1px solid var(--hud-line); color: var(--hud-cyan); }
+  .ami-pill.auto { border-color: rgba(61,220,151,.5); color: var(--hud-ok); }
+  .ami-rule-text { font-size: 13px; line-height: 1.5; color: var(--hud-text); white-space: pre-wrap; }
+  .ami-rule-btns { display: flex; gap: 6px; align-items: center; }
+  .ami-rule-btns button { min-height: 28px; padding: 0 10px; font-size: 12px; border-radius: 7px; border: 1px solid var(--hud-line); background: var(--hud-panel); color: var(--hud-text); cursor: pointer; }
+  .ami-rule-btns button.danger { border-color: var(--hud-bad); color: var(--hud-bad); }
+  @media (max-width: 640px) { .ami-rule-form { grid-template-columns: 1fr; } }
+
+  /* PIR-Style Flight Table inside Chat */
+  .hud-entry.assistant.wide { max-width: 100%; width: 100%; }
+  .ami-flight-wrap { margin-top: 10px; border: 1px solid rgba(255,255,255,.08); border-radius: 10px; background: #070b0f; overflow-x: auto; }
+  .ami-flight-tbl { width: 100%; border-collapse: collapse; font-size: 12.5px; color: #e2e8f0 !important; min-width: 700px; background: #070b0f !important; }
+  .ami-flight-tbl thead,
+  .ami-flight-tbl thead tr { background: #0b1117 !important; }
+  .ami-flight-tbl th { text-align: left; padding: 10px 12px; background: #0b1117 !important; color: #f5c451 !important; font-weight: 700; border-bottom: 1px solid rgba(255,255,255,.1); white-space: nowrap; font-size: 12px; }
+  .ami-flight-tbl td { padding: 10px 12px; border-bottom: 1px solid rgba(255,255,255,.06); vertical-align: middle; background: transparent !important; color: #e2e8f0 !important; }
+  .ami-flight-tbl tr:last-child td { border-bottom: none; }
+  .ami-st-pill { display: inline-flex; align-items: center; gap: 4px; padding: 3px 10px; border-radius: 999px; font-size: 11px; font-weight: 600; white-space: nowrap; }
+  .ami-st-today { background: rgba(56,189,248,.14); border: 1px solid rgba(56,189,248,.45); color: #38bdf8; }
+  .ami-st-soon { background: rgba(61,220,151,.12); border: 1px solid rgba(61,220,151,.4); color: #3ddc97; }
+  .ami-st-past { background: rgba(148,163,184,.1); border: 1px solid rgba(148,163,184,.3); color: #94a3b8; }
+  .ami-pax-name { font-weight: 700; color: #f8fafc !important; font-size: 13px; }
+  .ami-pax-sub { font-size: 11.5px; color: #94a3b8; margin-top: 2px; }
+  .ami-pax-sub .pnr { color: #f5c451; font-weight: 700; }
+  .ami-pax-sub .tkt { color: #3ddc97; }
+  .ami-bdg { display: inline-flex; align-items: center; gap: 4px; margin-left: 6px; padding: 2px 8px; border-radius: 999px; font-size: 10.5px; font-weight: 600; vertical-align: middle; cursor: pointer; text-decoration: none; transition: filter .15s, transform .1s; }
+  .ami-bdg:hover { filter: brightness(1.25); transform: translateY(-1px); }
+  .ami-bdg-hotel { background: rgba(236,72,153,.14); border: 1px solid rgba(236,72,153,.4); color: #f472b6 !important; }
+  .ami-bdg-tdac  { background: rgba(61,220,151,.14); border: 1px solid rgba(61,220,151,.4); color: #34d399 !important; }
+  .ami-bdg-evisa { background: rgba(245,158,11,.14); border: 1px solid rgba(245,158,11,.4); color: #fbbf24 !important; }
+  .ami-flt-route { font-weight: 700; color: #f8fafc !important; }
+  .ami-flt-no { color: #3ddc97; font-size: 12px; margin-top: 2px; }
+  .ami-dt-date { color: #f8fafc !important; font-weight: 600; }
+  .ami-dt-time { color: #3ddc97; font-size: 12px; margin-top: 2px; }
+  .ami-issued { color: #3ddc97 !important; font-family: var(--mono); font-size: 12px; white-space: nowrap; }
+  .ami-pdf-btn { display: inline-flex; align-items: center; gap: 5px; padding: 4px 10px; border-radius: 8px; border: 1px solid rgba(61,220,151,.55); background: rgba(61,220,151,.12); color: #3ddc97; font-size: 11.5px; font-weight: 700; text-decoration: none; white-space: nowrap; }
+  .ami-pdf-btn:hover { background: rgba(61,220,151,.22); }
+  .ami-flight-foot { display: flex; align-items: center; justify-content: space-between; padding: 8px 12px; border-top: 1px solid rgba(255,255,255,.08); font-size: 11.5px; color: #94a3b8; }
+  .ami-pager { display: flex; gap: 6px; }
+  .ami-pager button { padding: 3px 10px; border-radius: 7px; border: 1px solid rgba(61,220,151,.45); background: transparent; color: #3ddc97; font-size: 11.5px; cursor: pointer; }
+  .ami-pager button:disabled { opacity: .35; cursor: default; }
+
+  @media (min-width: 980px) {
+    .hud { grid-template-columns: 300px minmax(0, 1fr); grid-template-rows: auto auto 1fr auto auto; }
+    .hud-top { grid-column: 1 / -1; }
+    .hud-side, .hud-side[hidden] { position: static; display: flex; grid-column: 1; grid-row: 2 / 6; border-right: 1px solid var(--hud-line); background: rgba(3, 10, 14, .55); z-index: auto; }
+    .hud-core, .hud-log, .hud-msg, .hud-composer { grid-column: 2; }
+    .hud .hud-close, .hud .hud-menu-btn { display: none; }
+    .hud-log { padding: 10px 10%; }
+    .hud-orb { width: 210px; height: 210px; }
+    .hud.compact .hud-orb { width: 120px; height: 120px; }
+  }
+</style>
+
+<div id="ami-hud-root" class="hud-root"></div>
+
+<script>
+(function () {
+  "use strict";
+
+  // ── 1. Local Commands (AMI) ─────────────────────────────────
+  const WAKE_WORDS = [
+    "ami", "a mi", "อามิ", "อา มิ", "เอมิ", "เอ มิ", "อามี", "อามี่"
+  ];
+  const THAI_DAYS = ["วันอาทิตย์", "วันจันทร์", "วันอังคาร", "วันพุธ", "วันพฤหัสบดี", "วันศุกร์", "วันเสาร์"];
+  const THAI_MONTHS = ["มกราคม", "กุมภาพันธ์", "มีนาคม", "เมษายน", "พฤษภาคม", "มิถุนายน",
+    "กรกฎาคม", "สิงหาคม", "กันยายน", "ตุลาคม", "พฤศจิกายน", "ธันวาคม"];
+  const norm = (s) => String(s || "").toLowerCase().replace(/\s+/g, " ").trim();
+  const POLITE = /\s*(ครับ|ค่ะ|คะ|จ้ะ|จ้า|นะ|หน่อย)+$/;
+
+  function extractWake(text) {
+    const t = norm(text);
+    const squashed = t.replace(/\s/g, "");
+    let best = null;
+    for (const w of WAKE_WORDS) {
+      const ws = w.replace(/\s/g, "");
+      const i = squashed.indexOf(ws);
+      if (i >= 0 && i <= 6 && (!best || i < best.i || (i === best.i && ws.length > best.len))) best = { i, len: ws.length };
+    }
+    if (!best) return { woke: false, rest: String(text || "").trim() };
+    let count = 0, cut = t.length;
+    for (let k = 0; k < t.length; k++) {
+      if (t[k] !== " ") count++;
+      if (count === best.i + best.len) { cut = k + 1; break; }
+    }
+    const rest = t.slice(cut).replace(/^[\s,.!?ๆ]+/, "").replace(/^(ครับ|ค่ะ|คะ|จ้า|นะ)\s*/, "").trim();
+    return { woke: true, rest };
+  }
+
+  function parseCommand(input, modelNames) {
+    const t = norm(input).replace(POLITE, "");
+    if (!t) return null;
+    if (/^(หยุด|หยุดพูด|เงียบ|พอแล้ว|พอ|stop)$/.test(t)) return { type: "stop" };
+    if (/^(ล้างจอ|ล้างหน้าจอ|เคลียร์จอ|เริ่มคุยใหม่|แชทใหม่|clear)$/.test(t)) return { type: "clear" };
+    if (/(กี่โมง|เวลาเท่าไ(ห)?ร่|ตอนนี้เวลา|what time)/.test(t) && t.length < 30) return { type: "time" };
+    if (/(วันนี้วันอะไร|วันนี้วันที่|วันที่เท่าไ(ห)?ร่|what day|today'?s date)/.test(t) && t.length < 30) return { type: "date" };
+    if (/(เช็คเมล|เช็กเมล|ตรวจเมล|มีเมล(ใหม่)?(ไหม|มั้ย|หรือเปล่า)|check (my )?e?mails?)/.test(t)) return { type: "mail" };
+    const sw = t.match(/^(เปลี่ยน(โมเดล)?(เป็น|ไปใช้|ไป)?|ใช้(โมเดล)?|สลับ(โมเดล)?(เป็น|ไป)?|switch to|use)\s*(.+)$/);
+    if (sw && Array.isArray(modelNames)) {
+      const want = sw[7].replace(/\s/g, "");
+      const hit = modelNames.find((m) => m.toLowerCase().replace(/\s/g, "").startsWith(want))
+        || modelNames.find((m) => m.toLowerCase().replace(/\s/g, "").includes(want));
+      if (hit) return { type: "model", model: hit };
+    }
+    return null;
+  }
+
+  function thaiTime(d) { return `ตอนนี้เวลา ${d.getHours()} นาฬิกา ${d.getMinutes()} นาที ครับ`; }
+  function thaiDate(d) { return `วันนี้${THAI_DAYS[d.getDay()]}ที่ ${d.getDate()} ${THAI_MONTHS[d.getMonth()]} ${d.getFullYear() + 543} ครับ`; }
+
+  function speakable(text) {
+    return String(text || "")
+      .replace(/```[\s\S]*?```/g, " (โค้ด) ")
+      .replace(/`([^`]*)`/g, "$1")
+      .replace(/https?:\/\/\S+/g, " ลิงก์ ")
+      .replace(/!?\[([^\]]*)\]\([^)]*\)/g, "$1")
+      .replace(/^\s{0,3}(#{1,6}|[-*+]|\d+\.)\s+/gm, "")
+      .replace(/[*_~>|#]/g, "")
+      .replace(/\bami\b/gi, "อามิ")
+      .replace(/[\u{1F000}-\u{1FAFF}\u{2600}-\u{27BF}]/gu, "")
+      .replace(/\s+/g, " ")
+      .trim();
+  }
+
+  function takeSpeechChunk(buf, final) {
+    const m = buf.match(/^([\s\S]{20,}?[.!?。\n]|[\s\S]{60,}?\s)/);
+    if (m) return [m[1].trim(), buf.slice(m[1].length)];
+    if (final && buf.trim()) return [buf.trim(), ""];
+    return [null, buf];
+  }
+
+  // ── 2. HUD Core ─────────────────────────────────────────────
+  const LS = "ami-prefs";
+  const STATE_TEXT = { off: "OFFLINE", idle: "STANDBY", listening: "LISTENING", thinking: "THINKING", speaking: "SPEAKING" };
+
+  function h(tag, attrs, ...kids) {
+    const e = document.createElement(tag);
+    for (const [k, v] of Object.entries(attrs || {})) {
+      if (v === null || v === undefined || v === false) continue;
+      if (k === "class") e.className = v;
+      else if (k === "textContent") e.textContent = v;
+      else if (k.startsWith("on")) e.addEventListener(k.slice(2), v);
+      else e.setAttribute(k, v === true ? "" : v);
+    }
+    for (const kid of kids) if (kid !== null && kid !== undefined) e.append(kid);
+    return e;
+  }
+  const loadPrefs = () => { try { return JSON.parse(localStorage.getItem(LS)) || {}; } catch (_) { return {}; } };
+  const savePrefs = (p) => { try { localStorage.setItem(LS, JSON.stringify(p)); } catch (_) {} };
+  const pad = (n) => String(n).padStart(2, "0");
+
+  function mountHud(root, adapter) {
+    const prefs = Object.assign({ voiceReply: true, power: true, wake: false, model: null }, loadPrefs());
+    const Rec = window.SpeechRecognition || window.webkitSpeechRecognition;
+    const canListen = !!Rec;
+    const canSpeak = "speechSynthesis" in window;
+
+    let chatId = null, busy = false, models = [], state = "idle", localHistory = [];
+    let rec = null, recMode = null, wakeUntil = 0, interimEl = null, lastStatus = null;
+    let speakQueue = [], speaking = false, thVoice = null, abortCurrent = null;
+
+    const dot = h("span", { class: "hud-dot" });
+    const clock = h("span", { class: "hud-clock" });
+    const weather = h("span", { class: "hud-weather" });
+    const picker = h("select", { "aria-label": "โมเดล", onchange: () => { prefs.model = picker.value; savePrefs(prefs); } });
+    const voiceBtn = h("button", { class: "hud-icon", title: "อ่านคำตอบออกเสียง", onclick: toggleVoiceReply });
+    const powerBtn = h("button", { class: "hud-icon", title: "เปิด/ปิด", textContent: "◉", onclick: togglePower });
+    const menuBtn = h("button", { class: "hud-icon hud-menu-btn", textContent: "☰", onclick: () => { side.hidden = false; refreshChats(); } });
+    const top = h("div", { class: "hud-top" },
+      dot,
+      h("span", { class: "hud-brand", textContent: "AMI", title: "คลิกเพื่อจัดการ AMI_RULES", onclick: () => openRulesModal() }),
+      h("span", { class: "grow" }),
+      weather, clock, picker, voiceBtn, powerBtn, menuBtn);
+
+    const orbCanvas = h("canvas");
+    const orb = h("div", { class: "hud-orb", role: "button", "aria-label": "แตะเพื่อพูด หรือหยุด", onclick: orbTap }, orbCanvas);
+    const stopSphere = initGoldSphere(orbCanvas, () => state);
+    const stateLine = h("div", { class: "hud-state" });
+    const core = h("div", { class: "hud-core" }, orb, stateLine);
+
+    const log = h("div", { class: "hud-log", "aria-live": "polite" });
+    const msg = h("div", { class: "hud-msg" });
+    const input = h("textarea", { rows: 1, placeholder: canListen ? "พิมพ์ หรือแตะไมค์แล้วถาม AMI (เช่น พรุ่งนี้มีใครบินบ้าง)…" : "พิมพ์ข้อความถาม AMI…" });
+    input.addEventListener("keydown", (e) => { if (e.key === "Enter" && !e.shiftKey && !e.isComposing) { e.preventDefault(); sendTyped(); } });
+    const micBtn = h("button", { class: "hud-btn mic", textContent: "🎙", onclick: orbTap, disabled: !canListen });
+    const sendBtn = h("button", { class: "hud-btn primary", textContent: "ส่ง", onclick: sendTyped });
+    const composer = h("div", { class: "hud-composer" }, micBtn, input, sendBtn);
+
+    const sysCard = h("div", { class: "hud-card" });
+    const mailCard = h("div", { class: "hud-card" });
+    const chatsList = h("div", { class: "hud-list" });
+    const prefsCard = h("div", { class: "hud-card" });
+    const extraCard = h("div", { class: "hud-card" });
+    const side = h("div", { class: "hud-side" },
+      h("button", { class: "hud-btn hud-close", textContent: "ปิด ✕", onclick: () => { side.hidden = true; } }),
+      h("h3", { textContent: "SYSTEM" }), sysCard,
+      h("h3", { textContent: "MAIL" }), mailCard,
+      h("h3", { textContent: "CHATS" }),
+      h("div", { class: "hud-card" },
+        h("button", { class: "hud-btn primary", textContent: "แชทใหม่", onclick: () => { newChat(); side.hidden = true; } }), chatsList),
+      h("h3", { textContent: "SETTINGS" }), prefsCard, extraCard);
+    side.hidden = true;
+
+    // AMI_RULES Modal
+    const rulesModal = h("div", { class: "ami-modal-backdrop", hidden: true, onclick: (e) => { if (e.target === rulesModal) rulesModal.hidden = true; } });
+    const hud = h("div", { class: "hud" }, top, side, core, log, msg, composer, rulesModal);
+    root.replaceChildren(hud);
+
+    function setState(s) { state = prefs.power ? s : "off"; hud.dataset.state = state; stateLine.textContent = STATE_TEXT[state]; }
+    function setMsg(t, err) { msg.textContent = t || ""; msg.className = "hud-msg" + (err ? " err" : ""); }
+    function scroll() { log.scrollTop = log.scrollHeight; }
+    function compact() { hud.classList.toggle("compact", log.childElementCount > 0); }
+    function entry(role, text, opts) {
+      opts = opts || {};
+      const e = h("div", { class: "hud-entry " + role + (opts.cloud ? " cloud" : "") + (opts.incomplete ? " incomplete" : "") });
+      if (role !== "system") e.append(h("span", { class: "who", textContent: opts.who || (role === "user" ? "คุณ" : "AMI") }));
+      const body = h("span", { class: "body", textContent: text });
+      e.append(body);
+      log.append(e); compact(); scroll();
+      return { el: e, body };
+    }
+    function modelInfo(id) { return models.find((m) => m.id === id) || null; }
+    function whoFor(id) {
+      const m = modelInfo(id);
+      return m && m.cloud ? `☁ AMI · ${m.label}` : `AMI · ${id || "?"}`;
+    }
+
+    function tick() {
+      const d = new Date();
+      clock.textContent = `${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}`;
+    }
+    const timers = [setInterval(tick, 1000)]; tick();
+    function kv(k, v, cls) { return h("div", { class: "hud-kv" }, h("span", { textContent: k }), h("b", { class: cls || "", textContent: v })); }
+
+    function renderStatus(s) {
+      lastStatus = s;
+      dot.className = "hud-dot ok";
+      const w = s.weather;
+      weather.textContent = w ? `${w.city} ${w.temp_c}°C ${w.text}` : "";
+
+      const kids = [];
+      if (s.user) kids.push(kv("ผู้ใช้งาน", `${s.user.full_name} (${s.user.role})`));
+      if (s.sheets) {
+        const c = s.sheets.connected || {};
+        kids.push(kv("MAIN SHEET", c.main ? "CONNECTED" : "NOT SET", c.main ? "ok" : "bad"));
+        kids.push(kv("PIR / HOTEL / TDAC", c.pir ? "CONNECTED" : "NOT SET", c.pir ? "ok" : "bad"));
+        kids.push(kv("EMAIL SHEET", c.email ? "CONNECTED" : "NOT SET", c.email ? "ok" : "bad"));
+        if (s.sheets.flightsToday !== null) kids.push(kv("เที่ยวบินวันนี้", `${s.sheets.flightsToday} รายการ`));
+        if (s.sheets.flightsTomorrow !== null) kids.push(kv("เที่ยวบินพรุ่งนี้", `${s.sheets.flightsTomorrow} รายการ`));
+      }
+      if (w) kids.push(kv("อากาศ", `${w.city} ${w.temp_c}°C ${w.text}`));
+      sysCard.replaceChildren(...kids);
+
+      renderMail(s.mailData && s.mailData.mail, s.mailData && s.mailData.mail_detail);
+    }
+
+    function renderMail(m, detail) {
+      if (!m) { mailCard.replaceChildren(h("div", { class: "hud-note", textContent: "ยังไม่ได้เชื่อม Email Sheet" })); return; }
+      const kids = [
+        kv("ยังไม่อ่าน", String(m.unread)),
+        kv("ตรวจล่าสุด", m.checked_at ? new Date(m.checked_at * 1000).toLocaleTimeString("th-TH") : "-"),
+      ];
+      if (Array.isArray(detail) && detail.length) {
+        detail.slice(0, 4).forEach(item => {
+          kids.push(h("div", { class: "hud-mail-item" + (item.read ? "" : " unread") },
+            h("div", { class: "from", textContent: item.from || "-" }),
+            h("div", { textContent: item.subject || "(ไม่มีหัวเรื่อง)" })
+          ));
+        });
+      }
+      mailCard.replaceChildren(...kids);
+    }
+
+    async function pollStatus() {
+      if (document.hidden) return;
+      try {
+        const s = await adapter.status();
+        if (s && s.ok) {
+          const before = lastStatus && lastStatus.mailData && lastStatus.mailData.mail ? lastStatus.mailData.mail.unread : null;
+          renderStatus(s);
+          const nowUnread = s.mailData && s.mailData.mail ? s.mailData.mail.unread : null;
+          if (before !== null && nowUnread !== null && nowUnread > before) {
+            announce(`มีเมลใหม่ ${nowUnread - before} ฉบับครับ`);
+          }
+        }
+      } catch (_) {
+        dot.className = "hud-dot bad";
+      }
+    }
+    timers.push(setInterval(pollStatus, adapter.statusEveryMs || 30000));
+    document.addEventListener("visibilitychange", pollStatus);
+
+    async function loadModels() {
+      try {
+        const r = await adapter.loadModels();
+        models = r.models || [];
+        picker.replaceChildren(...models.map((m) => h("option", {
+          value: m.id,
+          textContent: (m.cloud ? "☁ " : "") + m.label + (m.warn ? " ⚠" : "")
+        })));
+        const want = [prefs.model, r.default].find((x) => x && models.some((m) => m.id === x));
+        if (want) picker.value = want;
+      } catch (e) {
+        setMsg((e && e.message) || "โหลดรายชื่อโมเดลไม่ได้", true);
+      }
+    }
+
+    async function refreshChats() {
+      try {
+        const list = await adapter.listChats();
+        if (!list.length) {
+          chatsList.replaceChildren(h("div", { class: "hud-note", textContent: "ยังไม่มีประวัติแชท" }));
+          return;
+        }
+        chatsList.replaceChildren(...list.slice(0, 40).map((c) => h("button", {
+          class: "hud-btn",
+          textContent: c.title || "(ไม่มีชื่อ)",
+          onclick: () => openChat(c.id)
+        })));
+      } catch (_) {
+        chatsList.replaceChildren(h("div", { class: "hud-note", textContent: "โหลดรายการแชทไม่ได้" }));
+      }
+    }
+
+    async function openChat(id) {
+      try {
+        const c = await adapter.openChat(id);
+        chatId = c.id;
+        localHistory = Array.isArray(c.messages) ? c.messages.slice() : [];
+        log.replaceChildren();
+        setMsg("");
+        if (models.some((m) => m.id === c.model)) picker.value = c.model;
+        for (const m of localHistory) {
+          entry(m.role, m.content, {
+            incomplete: m.incomplete,
+            who: m.role === "assistant" ? whoFor(c.model) : null,
+            cloud: !!(modelInfo(c.model) || {}).cloud
+          });
+        }
+        side.hidden = window.matchMedia("(min-width: 980px)").matches ? false : true;
+      } catch (_) { setMsg("เปิดแชทไม่ได้", true); }
+    }
+
+    function newChat() { chatId = null; localHistory = []; log.replaceChildren(); compact(); setMsg(""); }
+
+    // Speech out
+    function pickVoice() {
+      if (!canSpeak) return;
+      const vs = speechSynthesis.getVoices().filter((v) => /^th/i.test(v.lang));
+      thVoice = vs.find((v) => /premwadee|natural|online/i.test(v.name)) || vs.find((v) => /kanya|narisa/i.test(v.name)) || vs[0] || null;
+    }
+    if (canSpeak) { pickVoice(); speechSynthesis.addEventListener("voiceschanged", pickVoice); }
+    function unlockSpeech() {
+      if (!canSpeak || unlockSpeech.done) return;
+      unlockSpeech.done = true;
+      const u = new SpeechSynthesisUtterance(" "); u.volume = 0; speechSynthesis.speak(u);
+    }
+    function speak(text) {
+      const t = speakable(text);
+      if (!canSpeak || !prefs.voiceReply || !prefs.power || !t) return;
+      speakQueue.push(t);
+      if (!speaking) nextSpeech();
+    }
+    function nextSpeech() {
+      const t = speakQueue.shift();
+      if (!t) { speaking = false; if (state === "speaking") setState("idle"); resumeWake(); return; }
+      speaking = true; pauseWake(); setState("speaking");
+      const u = new SpeechSynthesisUtterance(t);
+      u.lang = "th-TH"; if (thVoice) u.voice = thVoice; u.rate = 1.05;
+      u.onend = u.onerror = () => nextSpeech();
+      speechSynthesis.speak(u);
+    }
+    function stopSpeaking() {
+      speakQueue = []; speaking = false;
+      if (canSpeak) speechSynthesis.cancel();
+      if (abortCurrent) abortCurrent();
+      setState("idle"); resumeWake();
+    }
+    function announce(text) { entry("system", text); speak(text); }
+
+    // Speech in
+    function startRec(mode) {
+      if (!canListen || !prefs.power) return;
+      stopRec();
+      rec = new Rec(); recMode = mode;
+      rec.lang = "th-TH"; rec.interimResults = true; rec.continuous = mode === "wake"; rec.maxAlternatives = 1;
+      rec.onresult = (ev) => {
+        let interim = "", final = "";
+        for (let i = ev.resultIndex; i < ev.results.length; i++) {
+          const r = ev.results[i];
+          if (r.isFinal) final += r[0].transcript; else interim += r[0].transcript;
+        }
+        if (mode === "tap") showInterim(interim || final);
+        if (final.trim()) onHeard(final.trim(), mode);
+      };
+      rec.onerror = (ev) => {
+        if (ev.error === "not-allowed" || ev.error === "service-not-allowed") { setMsg("ไม่ได้รับอนุญาตให้ใช้ไมค์", true); prefs.wake = false; savePrefs(prefs); renderPrefs(); }
+        else if (ev.error !== "no-speech" && ev.error !== "aborted") setMsg("ฟังไม่ได้: " + ev.error, true);
+      };
+      rec.onend = () => {
+        const was = recMode; rec = null; recMode = null;
+        micBtn.classList.remove("live"); clearInterim();
+        if (state === "listening") setState("idle");
+        if (was === "wake" && prefs.wake && prefs.power && !speaking && !busy) setTimeout(() => { if (!rec) startRec("wake"); }, 300);
+      };
+      try {
+        rec.start();
+        if (mode === "tap") { micBtn.classList.add("live"); setState("listening"); }
+      } catch (_) { rec = null; }
+    }
+    function stopRec() { if (rec) { const r = rec; rec = null; recMode = null; try { r.abort(); } catch (_) {} } micBtn.classList.remove("live"); clearInterim(); }
+    function pauseWake() { if (recMode === "wake") stopRec(); }
+    function resumeWake() { if (prefs.wake && prefs.power && !rec && !busy && !speaking) startRec("wake"); }
+    function showInterim(t) {
+      if (!t) return;
+      if (!interimEl) { interimEl = h("div", { class: "hud-interim" }); log.append(interimEl); }
+      interimEl.textContent = t; scroll();
+    }
+    function clearInterim() { if (interimEl) { interimEl.remove(); interimEl = null; } }
+
+    function onHeard(text, mode) {
+      if (mode === "wake") {
+        const w = extractWake(text);
+        const now = Date.now();
+        if (w.woke && !w.rest) { wakeUntil = now + 8000; announce("ครับ"); return; }
+        if (w.woke) return handle(w.rest, true);
+        if (now < wakeUntil) { wakeUntil = 0; return handle(text, true); }
+        return;
+      }
+      stopRec();
+      handle(text, true);
+    }
+
+    function orbTap() {
+      unlockSpeech();
+      if (!prefs.power) return togglePower();
+      if (speaking || busy) return stopSpeaking();
+      if (recMode === "tap") return stopRec();
+      startRec("tap");
+    }
+    function sendTyped() {
+      unlockSpeech();
+      const t = input.value.trim();
+      if (!t) return;
+      input.value = "";
+      handle(t, false);
+    }
+    function toggleVoiceReply() { prefs.voiceReply = !prefs.voiceReply; savePrefs(prefs); if (!prefs.voiceReply) stopSpeaking(); renderTopIcons(); }
+    function togglePower() {
+      prefs.power = !prefs.power; savePrefs(prefs);
+      if (!prefs.power) { stopSpeaking(); stopRec(); } else resumeWake();
+      setState("idle"); renderTopIcons();
+    }
+    function renderTopIcons() {
+      voiceBtn.textContent = prefs.voiceReply ? "🔊" : "🔇";
+      voiceBtn.classList.toggle("on", prefs.voiceReply);
+      powerBtn.classList.toggle("on", prefs.power);
+    }
+
+    async function handle(text, viaVoice) {
+      const cmd = parseCommand(text, models.map((m) => m.id));
+      if (cmd) {
+        entry("user", text);
+        if (cmd.type === "stop") return stopSpeaking();
+        if (cmd.type === "clear") { newChat(); return announce("เริ่มคุยใหม่ครับ"); }
+        if (cmd.type === "time") return announce(thaiTime(new Date()));
+        if (cmd.type === "date") return announce(thaiDate(new Date()));
+        if (cmd.type === "model") { picker.value = cmd.model; prefs.model = cmd.model; savePrefs(prefs); return announce(`เปลี่ยนเป็น ${cmd.model} แล้วครับ`); }
+        if (cmd.type === "mail") {
+          const m = lastStatus && lastStatus.mailData && lastStatus.mailData.mail;
+          return announce(m ? `มีเมลยังไม่อ่าน ${m.unread} ฉบับครับ` : "ยังไม่ได้เชื่อมเมลครับ");
+        }
+      }
+      return ask(text, viaVoice);
+    }
+
+    async function ask(text, viaVoice) {
+      if (busy) return setMsg("รอคำตอบก่อนหน้าให้จบก่อน");
+      if (!picker.value) return setMsg("ยังไม่มีโมเดลให้ใช้", true);
+      busy = true; sendBtn.disabled = true; setMsg(""); stopRec(); pauseWake();
+      const model = picker.value;
+      entry("user", text);
+      const out = entry("assistant", "กำลังสืบค้นและคิดคำตอบ…", { who: whoFor(model), cloud: true });
+      setState("thinking");
+      const speakIt = prefs.voiceReply && prefs.power;
+      let aborted = false;
+      abortCurrent = () => { aborted = true; };
+
+      try {
+        const r = await adapter.chat({
+          chat_id: chatId,
+          model: model,
+          message: text,
+          voice: viaVoice || speakIt,
+          history: localHistory.slice(-10)
+        });
+        if (aborted) {
+          out.el.classList.add("incomplete");
+        } else if (!r || !r.ok) {
+          out.el.remove(); compact();
+          setMsg((r && r.msg) || "ส่งไม่สำเร็จ", true);
+        } else {
+          chatId = r.chat_id || chatId;
+          const reply = r.message || "(ว่าง)";
+          out.body.textContent = reply;
+          localHistory.push({ role: "user", content: text }, { role: "assistant", content: reply });
+
+          if (Array.isArray(r.flight_rows) && r.flight_rows.length > 0) {
+            out.el.classList.add("wide");
+            out.el.append(renderFlightTable(r.flight_rows));
+          }
+          if (Array.isArray(r.tdac_rows) && r.tdac_rows.length > 0) {
+            out.el.classList.add("wide");
+            out.el.append(renderTdacTable(r.tdac_rows));
+          }
+          if (Array.isArray(r.hotel_rows) && r.hotel_rows.length > 0) {
+            out.el.classList.add("wide");
+            out.el.append(renderHotelTable(r.hotel_rows));
+          }
+          if (Array.isArray(r.evisa_rows) && r.evisa_rows.length > 0) {
+            out.el.classList.add("wide");
+            out.el.append(renderEvisaTable(r.evisa_rows));
+          }
+          if (Array.isArray(r.tvisa60_rows) && r.tvisa60_rows.length > 0) {
+            out.el.classList.add("wide");
+            out.el.append(renderTVisa60Table(r.tvisa60_rows));
+          }
+
+          if (r.learned_rule) {
+            const badge = h("div", {
+              class: "ami-learned-badge",
+              textContent: `✨ เรียนรู้และบันทึกกฎใหม่ลง AMI_RULES แล้ว: "${r.learned_rule.title || r.learned_rule.rule_text}" (คลิกเพื่อดู/แก้ไข)`,
+              onclick: () => openRulesModal()
+            });
+            out.el.append(badge);
+          }
+
+          const rememberBtn = h("button", {
+            class: "ami-act-btn",
+            textContent: "👍 จำรูปแบบนี้",
+            onclick: async () => {
+              rememberBtn.disabled = true;
+              rememberBtn.textContent = "กำลังบันทึก…";
+              try {
+                const res = await adapter.learnFromChat({ question: text, answer: reply, tools_used: r.tools_used || [] });
+                if (res && res.ok) { rememberBtn.textContent = "✓ จำไว้ใน AMI_MEMORY แล้ว"; rememberBtn.classList.add("done"); }
+                else { rememberBtn.disabled = false; rememberBtn.textContent = "👍 จำรูปแบบนี้"; }
+              } catch (_) { rememberBtn.disabled = false; rememberBtn.textContent = "👍 จำรูปแบบนี้"; }
+            }
+          });
+          const ruleBtn = h("button", {
+            class: "ami-act-btn",
+            textContent: "📝 ตั้งเป็นกฎ (AMI_RULES)",
+            onclick: () => openRulesModal({ title: text.slice(0, 35), rule_text: "" })
+          });
+          out.el.append(h("div", { class: "ami-actions" }, rememberBtn, ruleBtn));
+
+          scroll();
+          refreshChats();
+          if (speakIt) {
+            const [chunk] = takeSpeechChunk(reply, true);
+            if (chunk) speak(chunk);
+          }
+        }
+      } catch (e) {
+        if (aborted) out.el.classList.add("incomplete");
+        else { out.el.remove(); compact(); setMsg((e && e.message) || "ติดต่อเซิร์ฟเวอร์ไม่ได้", true); }
+      } finally {
+        busy = false; sendBtn.disabled = false; abortCurrent = null;
+        if (!speaking) { setState("idle"); resumeWake(); }
+      }
+    }
+
+    function renderPrefs() {
+      const kids = [
+        h("label", { class: "hud-toggle" }, h("span", { textContent: "อ่านคำตอบออกเสียง" }),
+          h("input", { type: "checkbox", checked: prefs.voiceReply, onchange: (e) => { prefs.voiceReply = e.target.checked; savePrefs(prefs); renderTopIcons(); } })),
+      ];
+      if (canListen) {
+        kids.push(h("label", { class: "hud-toggle" }, h("span", { textContent: 'ฟังตลอด รอชื่อ "อามิ"' }),
+          h("input", { type: "checkbox", checked: prefs.wake, onchange: (e) => { prefs.wake = e.target.checked; savePrefs(prefs); if (prefs.wake) resumeWake(); else stopRec(); } })));
+      }
+      kids.push(h("div", { class: "hud-note", textContent: canListen
+        ? "เสียงพูดถูกถอดเป็นข้อความโดยเบราว์เซอร์ คำถามและข้อมูลที่คัดมาจะส่งไปยังโมเดล AI ที่เลือก"
+        : "เบราว์เซอร์นี้ไม่รองรับการฟังเสียง ใช้การพิมพ์แทน" }));
+      prefsCard.replaceChildren(...kids);
+      const extra = (adapter.menu || []).map((m) => h("button", { class: "hud-btn" + (m.danger ? " danger" : ""), textContent: m.label, onclick: m.onClick }));
+      extraCard.replaceChildren(...extra);
+      extraCard.hidden = !extra.length;
+    }
+
+    function renderFlightTable(rows) {
+      const pageSize = 8;
+      let page = 1;
+      const totalPages = Math.max(1, Math.ceil(rows.length / pageSize));
+      const wrap = h("div", { class: "ami-flight-wrap" });
+
+      function fmtStatus(diff) {
+        if (diff === 0) return { text: "✈ วันนี้", cls: "ami-st-today" };
+        if (diff === 1) return { text: "อีก 1 วัน", cls: "ami-st-soon" };
+        if (diff > 1) return { text: `อีก ${diff} วัน`, cls: "ami-st-soon" };
+        if (diff === -1) return { text: "เมื่อวาน", cls: "ami-st-past" };
+        if (typeof diff === "number") return { text: `ผ่านมา ${Math.abs(diff)} วัน`, cls: "ami-st-past" };
+        return { text: "-", cls: "ami-st-past" };
+      }
+
+      function draw() {
+        const start = (page - 1) * pageSize;
+        const slice = rows.slice(start, start + pageSize);
+        const thead = h("thead", {},
+          h("tr", {},
+            h("th", { textContent: "สถานะบิน" }),
+            h("th", { textContent: "ผู้โดยสาร / PNR / TICKET" }),
+            h("th", { textContent: "เส้นทาง & ไฟล์ต" }),
+            h("th", { textContent: "วัน-เวลาเดินทาง" }),
+            h("th", { textContent: "ISSUED" }),
+            h("th", { textContent: "ไฟล์ / ดูเพิ่ม" })
+          )
+        );
+        const tbody = h("tbody", {}, ...slice.map(r => {
+          const st = fmtStatus(r.day_diff);
+          const paxTop = h("div", { class: "ami-pax-name" }, r.passenger_name || "-");
+
+          function makeLinkBadge(items, count, cls, labelText, modalTitle) {
+            const list = Array.isArray(items) ? items : [];
+            const cnt = list.length || count || 0;
+            if (!cnt) return null;
+            const withUrl = list.filter(x => x && x.url);
+            if (cnt === 1 && withUrl.length === 1) {
+              return h("a", {
+                class: "ami-bdg " + cls,
+                href: withUrl[0].url,
+                target: "_blank",
+                rel: "noopener",
+                title: "คลิกเพื่อเปิดไฟล์ PDF",
+                textContent: labelText
+              });
+            }
+            return h("button", {
+              type: "button",
+              class: "ami-bdg " + cls,
+              title: "คลิกเพื่อดูรายการและเปิดไฟล์ PDF",
+              textContent: labelText,
+              onclick: () => openLinkedDocsModal(`${modalTitle} — ${r.passenger_name || ""}`, list)
+            });
+          }
+
+          const hB = makeLinkBadge(r.hotels, r.hotel_count, "ami-bdg-hotel", `🏨 Hotel (${r.hotel_count})`, "Hotel Bookings");
+          const tB = makeLinkBadge(r.tdacs,  r.tdac_count,  "ami-bdg-tdac",  `🧳 TDAC (${r.tdac_count})`,   "TDAC Cards");
+          const eB = makeLinkBadge(r.evisas, r.evisa_count, "ami-bdg-evisa", r.evisa_count > 1 ? `🪪 e-Visa (${r.evisa_count})` : "🪪 e-Visa", "e-Visa Records");
+          if (hB) paxTop.append(hB);
+          if (tB) paxTop.append(tB);
+          if (eB) paxTop.append(eB);
+
+          const paxSub = h("div", { class: "ami-pax-sub" },
+            "PNR: ", h("span", { class: "pnr", textContent: r.booking_ref || "-" }),
+            " · TKT: ", h("span", { class: "tkt", textContent: r.ticket_no || "-" })
+          );
+
+          const pdfCell = r.drive_url
+            ? h("a", { class: "ami-pdf-btn", href: r.drive_url, target: "_blank", rel: "noopener", textContent: "📄 PDF" })
+            : h("span", { class: "hud-note", textContent: "-" });
+
+          return h("tr", {},
+            h("td", {}, h("span", { class: "ami-st-pill " + st.cls, textContent: st.text })),
+            h("td", {}, paxTop, paxSub),
+            h("td", {},
+              h("div", { class: "ami-flt-route", textContent: `${r.origin || "?"} → ${r.destination || "?"}` }),
+              h("div", { class: "ami-flt-no", textContent: r.flight_no || r.airline || "-" })
+            ),
+            h("td", {},
+              h("div", { class: "ami-dt-date", textContent: r.depart_date || "-" }),
+              h("div", { class: "ami-dt-time", textContent: `${r.depart_time || "--:--"} → ${r.arrive_time || "--:--"}` })
+            ),
+            h("td", { class: "ami-issued", textContent: r.issued_date || "-" }),
+            h("td", {}, pdfCell)
+          );
+        }));
+
+        const tbl = h("table", { class: "ami-flight-tbl" }, thead, tbody);
+        const foot = h("div", { class: "ami-flight-foot" },
+          h("span", { textContent: `แสดง ${start + 1}–${Math.min(start + slice.length, rows.length)} จากทั้งหมด ${rows.length} ไฟล์ต (หน้า ${page}/${totalPages})` }),
+          h("div", { class: "ami-pager" },
+            h("button", { textContent: "‹ ก่อนหน้า", disabled: page <= 1, onclick: () => { page--; draw(); } }),
+            h("button", { textContent: "ถัดไป ›", disabled: page >= totalPages, onclick: () => { page++; draw(); } })
+          )
+        );
+        wrap.replaceChildren(tbl, foot);
+      }
+      draw();
+      return wrap;
+    }
+
+    function openTVisa60DetailModal(r) {
+      rulesModal.hidden = false;
+      function field(label, val) {
+        return h("div", { style: "display:flex;flex-direction:column;gap:4px;" },
+          h("span", { style: "font-size:11px;font-weight:700;color:#f5c451;", textContent: label }),
+          h("div", { style: "min-height:34px;padding:7px 10px;border-radius:8px;border:1px solid rgba(255,255,255,.12);background:#050b10;color:#f8fafc;font-size:12.5px;", textContent: val || "-" })
+        );
+      }
+
+      const applicantGrid = h("div", { style: "display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:10px;padding:12px;border:1px solid rgba(255,255,255,.1);border-radius:10px;background:#070d12;" },
+        field("Name / Surname", r.name_surname),
+        field("e-Contact (FB / LINE / WhatsApp)", r.e_contact),
+        field("Gender", r.gender),
+        field("Applicant Type", r.applicant_type),
+        field("Marital Status", r.marital_status),
+        field("If Others, specify", r.marital_other),
+        field("Age", r.age),
+        field("Date of Birth", r.dob),
+        field("Passport No", r.passport_no),
+        field("Travel document type", r.travel_doc_type),
+        field("Mobile", r.mobile),
+        field("Email", r.email),
+        field("Occupation (Position & Employer)", r.occupation)
+      );
+
+      const docsGrid = h("div", { style: "display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:10px;" },
+        ...(r.docs && r.docs.length ? r.docs.map(d =>
+          h("div", { style: "padding:10px;border:1px solid rgba(255,255,255,.1);border-radius:10px;background:#070d12;display:flex;flex-direction:column;gap:6px;" },
+            h("div", { style: "font-size:12px;font-weight:700;color:#f8fafc;", textContent: d.label }),
+            h("div", { style: "display:flex;flex-wrap:wrap;gap:6px;" },
+              ...(d.files.length ? d.files.map(f =>
+                h("a", { class: "ami-pdf-btn", href: f.url, target: "_blank", rel: "noopener", textContent: `📄 ${f.name}` })
+              ) : [h("span", { class: "hud-note", textContent: "ไม่มีไฟล์" })])
+            ),
+            d.note ? h("div", { style: "padding:5px 8px;border-radius:6px;border:1px solid rgba(255,255,255,.08);background:#050b10;color:#cbd5e1;font-size:11.5px;", textContent: d.note }) : null
+          )
+        ) : [h("div", { class: "hud-note", textContent: "ยังไม่มีเอกสารแนบ" })])
+      );
+
+      const workflowGrid = h("div", { style: "display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:10px;padding:12px;border:1px solid rgba(255,255,255,.1);border-radius:10px;background:#070d12;" },
+        field("Status", r.status),
+        field("Application email", r.visa_apply_email),
+        field("Doc received", r.doc_received_date),
+        field("Appointment", r.appointment_date),
+        field("Submitted", r.submitted_date),
+        field("Result", r.result_date),
+        field("Travel date", r.travel_date)
+      );
+
+      const approvedBox = (r.visa_no || r.grant_url || String(r.status || "").toLowerCase() === "approved")
+        ? h("div", { style: "padding:12px;border:1px solid rgba(61,220,151,.45);border-radius:10px;background:rgba(16,185,129,.12);display:flex;flex-direction:column;gap:10px;" },
+            h("div", { style: "display:flex;justify-content:space-between;align-items:center;" },
+              h("strong", { style: "color:#3ddc97;font-size:13px;", textContent: "🪪 Approved Visa" }),
+              r.grant_url ? h("a", { class: "ami-pdf-btn", href: r.grant_url, target: "_blank", rel: "noopener", textContent: "📄 เปิด Visa Grant PDF" }) : null
+            ),
+            h("div", { style: "display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:10px;" },
+              field("Visa No.", r.visa_no),
+              field("Issue date", r.visa_issue_date),
+              field("Expiry / Enter before", r.visa_expiry_date),
+              field("Entries", r.visa_entries)
+            )
+          )
+        : null;
+
+      const body = h("div", { class: "ami-modal-body" },
+        applicantGrid,
+        h("div", { style: "font-family:var(--mono);font-size:11px;letter-spacing:.15em;color:#94a3b8;margin-top:4px;", textContent: `DOCUMENT REQUIREMENTS (${r.docs_done}/${r.docs_total})` }),
+        docsGrid,
+        h("div", { style: "font-family:var(--mono);font-size:11px;letter-spacing:.15em;color:#f5c451;margin-top:4px;", textContent: "OFFICE USE · STATUS, WORKFLOW & VISA" }),
+        workflowGrid,
+        approvedBox
+      );
+
+      rulesModal.replaceChildren(h("div", { class: "ami-modal", style: "width:min(920px,100%);" },
+        h("div", { class: "ami-modal-head" },
+          h("h2", { textContent: `${r.case_id || "CASE"} — ${r.name_surname || ""}` }),
+          h("button", { class: "hud-btn", textContent: "ปิด ✕", onclick: () => { rulesModal.hidden = true; } })
+        ),
+        body
+      ));
+    }
+
+    function renderTVisa60Table(rows) {
+      const pageSize = 8;
+      let page = 1;
+      const totalPages = Math.max(1, Math.ceil(rows.length / pageSize));
+      const wrap = h("div", { class: "ami-flight-wrap" });
+
+      function fmtDateDMY(s) {
+        if (!s || !/^\d{4}-\d{2}-\d{2}$/.test(s)) return s || "-";
+        const p = s.split("-");
+        return `${p[2]}/${p[1]}/${p[0]}`;
+      }
+
+      function draw() {
+        const start = (page - 1) * pageSize;
+        const slice = rows.slice(start, start + pageSize);
+        const thead = h("thead", {},
+          h("tr", {},
+            h("th", { textContent: "CASE" }),
+            h("th", { textContent: "APPLICANT" }),
+            h("th", { textContent: "PASSPORT" }),
+            h("th", { textContent: "DOCUMENTS" }),
+            h("th", { textContent: "TRAVEL" }),
+            h("th", { textContent: "STATUS" }),
+            h("th", { textContent: "ACTION" })
+          )
+        );
+        const tbody = h("tbody", {}, ...slice.map(r => {
+          const pct = r.docs_total ? Math.round((r.docs_done / r.docs_total) * 100) : 0;
+          const barColor = pct >= 100 ? "#3ddc97" : "#38bdf8";
+          const stLow = String(r.status || "").toLowerCase();
+          const stCls = stLow === "approved" ? "ami-st-soon" : (stLow === "rejected" ? "ami-st-past" : "ami-st-today");
+          const stStyle = stLow === "rejected" ? "background:rgba(255,93,108,.15);border-color:rgba(255,93,108,.45);color:#ff5d6c;" : "";
+
+          const paidFlag = String(r.visa_fee_paid || "").toUpperCase() === "TRUE" || String(r.visa_fee_paid || "").toLowerCase() === "yes" || !!r.visa_fee_pay_method;
+          const paidText = paidFlag ? `✓ Visa paid${r.visa_fee_pay_method ? " · " + r.visa_fee_pay_method : ""}` : "";
+          const contactLine = [r.mobile, r.email].filter(Boolean).join(" · ");
+
+          const actCell = h("button", {
+            type: "button",
+            class: "ami-pdf-btn",
+            style: "cursor:pointer;",
+            textContent: "Open",
+            onclick: () => openTVisa60DetailModal(r)
+          });
+
+          return h("tr", {},
+            h("td", {},
+              h("div", { class: "ami-pax-name", textContent: r.case_id || "-" }),
+              h("div", { class: "ami-flt-no", textContent: fmtDateDMY(r.created_at) }),
+              r.group_id ? h("span", { class: "ami-st-pill", style: "margin-top:3px;background:rgba(139,92,246,.2);border:1px solid rgba(139,92,246,.5);color:#c4b5fd;font-size:10px;padding:1px 7px;", textContent: `👥 ${r.group_id}` }) : null
+            ),
+            h("td", {},
+              h("div", { style: "display:flex;align-items:center;gap:6px;flex-wrap:wrap;" },
+                h("span", { class: "ami-pax-name", textContent: r.name_surname || "-" }),
+                r.age ? h("span", { class: "ami-st-pill ami-st-past", style: "font-size:10px;padding:1px 7px;", textContent: `${r.age} yrs` }) : null
+              ),
+              contactLine ? h("div", { class: "ami-flt-no", textContent: contactLine }) : null,
+              h("div", { style: "margin-top:3px;" },
+                h("span", { class: "ami-st-pill ami-st-past", style: "font-size:10.5px;padding:1px 8px;", textContent: `✉ ${r.visa_apply_email || "no apply email"}` })
+              )
+            ),
+            h("td", {},
+              r.travel_doc_type ? h("span", { class: "ami-st-pill ami-st-past", style: "font-size:10px;padding:1px 7px;margin-bottom:3px;", textContent: r.travel_doc_type }) : null,
+              h("div", { class: "ami-pax-name", textContent: r.passport_no || "-" })
+            ),
+            h("td", {},
+              h("div", { style: "display:flex;align-items:center;gap:8px;min-width:105px;" },
+                h("div", { style: "flex:1;height:5px;border-radius:3px;background:rgba(255,255,255,.1);overflow:hidden;" },
+                  h("div", { style: `width:${pct}%;height:100%;background:${barColor};` })
+                ),
+                h("span", { style: "font-size:11.5px;color:#e2e8f0;font-family:var(--mono);", textContent: `${r.docs_done}/${r.docs_total}` })
+              )
+            ),
+            h("td", {},
+              h("div", { class: "ami-dt-date", textContent: fmtDateDMY(r.travel_date) }),
+              paidText ? h("span", { class: "ami-st-pill ami-st-soon", style: "margin-top:3px;font-size:10.5px;padding:1px 8px;", textContent: paidText }) : null
+            ),
+            h("td", {}, h("span", { class: "ami-st-pill " + stCls, style: stStyle, textContent: r.status || "-" })),
+            h("td", {}, actCell)
+          );
+        }));
+
+        const tbl = h("table", { class: "ami-flight-tbl" }, thead, tbody);
+        const foot = h("div", { class: "ami-flight-foot" },
+          h("span", { textContent: `แสดง ${start + 1}–${Math.min(start + slice.length, rows.length)} จากทั้งหมด ${rows.length} เคส (หน้า ${page}/${totalPages})` }),
+          h("div", { class: "ami-pager" },
+            h("button", { textContent: "‹ Prev", disabled: page <= 1, onclick: () => { page--; draw(); } }),
+            h("button", { textContent: "Next ›", disabled: page >= totalPages, onclick: () => { page++; draw(); } })
+          )
+        );
+        wrap.replaceChildren(tbl, foot);
+      }
+      draw();
+      return wrap;
+    }
+
+    function renderEvisaTable(rows) {
+      const pageSize = 8;
+      let page = 1;
+      const totalPages = Math.max(1, Math.ceil(rows.length / pageSize));
+      const wrap = h("div", { class: "ami-flight-wrap" });
+
+      function draw() {
+        const start = (page - 1) * pageSize;
+        const slice = rows.slice(start, start + pageSize);
+        const thead = h("thead", {},
+          h("tr", {},
+            h("th", { textContent: "สถานะวีซ่า" }),
+            h("th", { textContent: "ผู้เดินทาง (ชื่อ – สกุล / PASSPORT)" }),
+            h("th", { textContent: "เลขวีซ่า / ประเภท" }),
+            h("th", { textContent: "EFFECTIVE (VALID FROM – UNTIL)" }),
+            h("th", { textContent: "TRANSACTION / ออกให้เมื่อ" }),
+            h("th", { textContent: "PDF" })
+          )
+        );
+        const tbody = h("tbody", {}, ...slice.map(r => {
+          const stPill = r.is_active
+            ? h("span", { class: "ami-st-pill", style: "background:rgba(168,85,247,.16);border:1px solid rgba(168,85,247,.5);color:#d8b4fe;", textContent: "✓ ใช้งานได้" })
+            : h("span", { class: "ami-st-pill ami-st-past", textContent: "หมดอายุ" });
+          const ppLine = [r.passport_no ? `PP: ${r.passport_no}` : "", r.nationality || "", r.date_of_birth ? `DOB: ${r.date_of_birth}` : ""].filter(Boolean).join(" · ");
+          const subLine = [r.no_of_entry || "", r.place_of_issue || ""].filter(Boolean).join(" · ");
+          const pdfCell = r.drive_url
+            ? h("a", { class: "ami-pdf-btn", href: r.drive_url, target: "_blank", rel: "noopener", textContent: "📄 PDF" })
+            : h("span", { class: "hud-note", textContent: "-" });
+
+          return h("tr", {},
+            h("td", {}, stPill),
+            h("td", {},
+              h("div", { class: "ami-pax-name", textContent: r.full_name || "-" }),
+              ppLine ? h("div", { class: "ami-flt-no", textContent: ppLine }) : null
+            ),
+            h("td", {},
+              h("div", { style: "display:flex;align-items:center;gap:6px;flex-wrap:wrap;" },
+                h("span", { class: "ami-pax-name", textContent: r.visa_number || "-" }),
+                r.visa_type ? h("span", { class: "ami-st-pill ami-st-today", style: "font-size:10.5px;padding:1px 8px;", textContent: r.visa_type }) : null
+              ),
+              subLine ? h("div", { class: "ami-flt-no", textContent: subLine }) : null
+            ),
+            h("td", {},
+              h("div", { class: "ami-dt-date", textContent: r.valid_from || "-" }),
+              h("div", { class: "ami-dt-time", textContent: r.valid_until ? `ถึง: ${r.valid_until}` : "-" })
+            ),
+            h("td", {},
+              h("div", { class: "ami-dt-date", style: "font-size:12px;", textContent: r.transaction_ref || "-" }),
+              h("div", { class: "ami-dt-time", textContent: r.issue_date ? `Issue: ${r.issue_date}` : "-" })
+            ),
+            h("td", {}, pdfCell)
+          );
+        }));
+
+        const tbl = h("table", { class: "ami-flight-tbl" }, thead, tbody);
+        const foot = h("div", { class: "ami-flight-foot" },
+          h("span", { textContent: `แสดง ${start + 1}–${Math.min(start + slice.length, rows.length)} จากทั้งหมด ${rows.length} รายการ (หน้า ${page}/${totalPages})` }),
+          h("div", { class: "ami-pager" },
+            h("button", { textContent: "‹ Prev", disabled: page <= 1, onclick: () => { page--; draw(); } }),
+            h("button", { textContent: "Next ›", disabled: page >= totalPages, onclick: () => { page++; draw(); } })
+          )
+        );
+        wrap.replaceChildren(tbl, foot);
+      }
+      draw();
+      return wrap;
+    }
+
+    function renderHotelTable(rows) {
+      const pageSize = 8;
+      let page = 1;
+      const totalPages = Math.max(1, Math.ceil(rows.length / pageSize));
+      const wrap = h("div", { class: "ami-flight-wrap" });
+
+      function draw() {
+        const start = (page - 1) * pageSize;
+        const slice = rows.slice(start, start + pageSize);
+        const thead = h("thead", {},
+          h("tr", {},
+            h("th", { textContent: "Check-in / Check-out" }),
+            h("th", { textContent: "โรงแรม / เมือง" }),
+            h("th", { textContent: "ผู้เข้าพัก" }),
+            h("th", { textContent: "แหล่ง / Booking Ref" }),
+            h("th", { textContent: "ห้อง / ยอดเงิน" }),
+            h("th", { textContent: "ไฟล์ PDF" })
+          )
+        );
+        const tbody = h("tbody", {}, ...slice.map(r => {
+          const stCls = r.stay_status === "Upcoming" ? "ami-st-soon" : (r.stay_status === "Past" ? "ami-st-past" : "ami-st-today");
+          const srcCls = r.source === "TBO" ? "ami-st-today" : "ami-bdg-hotel";
+          const nightsTxt = r.nights ? ` · ${r.nights} คืน` : "";
+          const amtTxt = [r.currency, r.total_amount].filter(Boolean).join(" ") || "-";
+          const guestSub = (r.guest_names && r.guest_names !== r.lead_guest) ? r.guest_names : "";
+
+          const pdfBox = h("div", { style: "display:flex;gap:6px;flex-wrap:wrap;" });
+          if (r.voucher_url) pdfBox.append(h("a", { class: "ami-pdf-btn", href: r.voucher_url, target: "_blank", rel: "noopener", textContent: "📄 Voucher" }));
+          if (r.receipt_url) pdfBox.append(h("a", { class: "ami-pdf-btn", href: r.receipt_url, target: "_blank", rel: "noopener", textContent: "🧾 Receipt" }));
+          if (!r.voucher_url && !r.receipt_url) pdfBox.append(h("span", { class: "hud-note", textContent: "-" }));
+
+          return h("tr", {},
+            h("td", {},
+              h("div", { class: "ami-dt-date", textContent: `${r.check_in || "-"} → ${r.check_out || "-"}` }),
+              h("div", { style: "margin-top:4px;display:flex;align-items:center;gap:4px;" },
+                h("span", { class: "ami-st-pill " + stCls, textContent: r.stay_status || "-" }),
+                nightsTxt ? h("span", { style: "color:#3ddc97;font-size:11.5px;font-weight:600;", textContent: nightsTxt }) : null
+              )
+            ),
+            h("td", {},
+              h("div", { class: "ami-pax-name", textContent: r.hotel_name || "-" }),
+              h("div", { class: "ami-flt-no", textContent: r.city || "-" })
+            ),
+            h("td", {},
+              h("div", { class: "ami-pax-name", textContent: r.lead_guest || "-" }),
+              guestSub ? h("div", { class: "ami-flt-no", textContent: guestSub }) : null
+            ),
+            h("td", {},
+              h("div", { style: "display:flex;align-items:center;gap:7px;flex-wrap:wrap;" },
+                h("span", { class: "ami-st-pill " + srcCls, style: "margin-left:0;font-size:10.5px;padding:2px 8px;", textContent: r.source || "HOTEL" }),
+                h("span", { style: "color:#f5c451;font-family:var(--mono);font-weight:700;font-size:12.5px;", textContent: r.booking_ref || "-" })
+              ),
+              h("div", { class: "ami-dt-time", textContent: r.booked_date ? `Booked: ${r.booked_date}` : "-" })
+            ),
+            h("td", {},
+              h("div", { class: "ami-pax-name", textContent: amtTxt }),
+              h("div", { class: "ami-flt-no", textContent: r.room_type || "-" })
+            ),
+            h("td", {}, pdfBox)
+          );
+        }));
+
+        const tbl = h("table", { class: "ami-flight-tbl" }, thead, tbody);
+        const foot = h("div", { class: "ami-flight-foot" },
+          h("span", { textContent: `แสดง ${start + 1}–${Math.min(start + slice.length, rows.length)} จากทั้งหมด ${rows.length} รายการ (หน้า ${page}/${totalPages})` }),
+          h("div", { class: "ami-pager" },
+            h("button", { textContent: "‹ Prev", disabled: page <= 1, onclick: () => { page--; draw(); } }),
+            h("button", { textContent: "Next ›", disabled: page >= totalPages, onclick: () => { page++; draw(); } })
+          )
+        );
+        wrap.replaceChildren(tbl, foot);
+      }
+      draw();
+      return wrap;
+    }
+
+    function renderTdacTable(rows) {
+      const pageSize = 8;
+      let page = 1;
+      const totalPages = Math.max(1, Math.ceil(rows.length / pageSize));
+      const wrap = h("div", { class: "ami-flight-wrap" });
+
+      function fmtStatus(diff) {
+        if (diff === 0) return { text: "✈ เข้าไทยวันนี้", cls: "ami-st-today" };
+        if (diff === 1) return { text: "อีก 1 วัน", cls: "ami-st-soon" };
+        if (diff > 1) return { text: `อีก ${diff} วัน`, cls: "ami-st-soon" };
+        if (diff === -1) return { text: "เมื่อวาน", cls: "ami-st-past" };
+        if (typeof diff === "number") return { text: `ผ่านมา ${Math.abs(diff)} วัน`, cls: "ami-st-past" };
+        return { text: "-", cls: "ami-st-past" };
+      }
+
+      function draw() {
+        const start = (page - 1) * pageSize;
+        const slice = rows.slice(start, start + pageSize);
+        const thead = h("thead", {},
+          h("tr", {},
+            h("th", { textContent: "สถานะเข้าไทย" }),
+            h("th", { textContent: "ผู้เดินทาง / PASSPORT / TDAC NO." }),
+            h("th", { textContent: "วันเข้า – ออก / ไฟล์ต" }),
+            h("th", { textContent: "ที่พักในไทย" }),
+            h("th", { textContent: "TRANSACTION / เมล" }),
+            h("th", { textContent: "PDF" })
+          )
+        );
+        const tbody = h("tbody", {}, ...slice.map(r => {
+          const st = fmtStatus(r.day_diff);
+          const accHead = [r.accommodation_type || "-", r.post_code ? `(${r.post_code})` : ""].filter(Boolean).join(" ");
+          const mailTag = String(r.source_email || "").split("@")[0] || r.source_email || "-";
+          const depLine = r.departure_date
+            ? `ออก: ${r.departure_date}${r.departure_flight_no ? " (" + r.departure_flight_no + ")" : ""}`
+            : "-";
+          const pdfCell = r.drive_url
+            ? h("a", { class: "ami-pdf-btn", href: r.drive_url, target: "_blank", rel: "noopener", textContent: "📄 PDF" })
+            : h("span", { class: "hud-note", textContent: "-" });
+
+          return h("tr", {},
+            h("td", {}, h("span", { class: "ami-st-pill " + st.cls, textContent: st.text })),
+            h("td", {},
+              h("div", { class: "ami-pax-name", textContent: r.full_name || "-" }),
+              h("div", { class: "ami-pax-sub" },
+                "TDAC: ", h("span", { style: "color:#38bdf8;font-weight:700;", textContent: r.tdac_no || "-" }),
+                " · PP: ", h("span", { class: "tkt", textContent: r.passport_no || "-" })
+              )
+            ),
+            h("td", {},
+              h("div", { class: "ami-dt-date" }, `${r.arrival_date || "-"} · `, h("span", { textContent: r.arrival_flight_no || "-" })),
+              h("div", { class: "ami-dt-time", textContent: depLine })
+            ),
+            h("td", {},
+              h("div", { class: "ami-flt-route", textContent: accHead }),
+              h("div", { class: "ami-flt-no", textContent: r.address || "-" })
+            ),
+            h("td", {},
+              h("div", { class: "ami-dt-date", style: "font-size:11.5px;", textContent: r.transaction_date || "-" }),
+              h("span", { class: "ami-st-pill ami-st-today", style: "margin-top:3px;font-size:10.5px;padding:1px 8px;", textContent: mailTag })
+            ),
+            h("td", {}, pdfCell)
+          );
+        }));
+
+        const tbl = h("table", { class: "ami-flight-tbl" }, thead, tbody);
+        const foot = h("div", { class: "ami-flight-foot" },
+          h("span", { textContent: `แสดง ${start + 1}–${Math.min(start + slice.length, rows.length)} จากทั้งหมด ${rows.length} รายการ (หน้า ${page}/${totalPages})` }),
+          h("div", { class: "ami-pager" },
+            h("button", { textContent: "‹ Prev", disabled: page <= 1, onclick: () => { page--; draw(); } }),
+            h("button", { textContent: "Next ›", disabled: page >= totalPages, onclick: () => { page++; draw(); } })
+          )
+        );
+        wrap.replaceChildren(tbl, foot);
+      }
+      draw();
+      return wrap;
+    }
+
+    function openLinkedDocsModal(title, items) {
+      rulesModal.hidden = false;
+      const body = h("div", { class: "ami-modal-body" },
+        ...(items && items.length ? items.map(it =>
+          h("div", { class: "ami-rule-item" },
+            h("div", { class: "ami-rule-top" },
+              h("div", {},
+                h("strong", { textContent: it.label || "-" }),
+                it.sub ? h("div", { class: "hud-note", textContent: it.sub }) : null
+              ),
+              it.url
+                ? h("a", { class: "ami-pdf-btn", href: it.url, target: "_blank", rel: "noopener", textContent: "📄 เปิด PDF" })
+                : h("span", { class: "hud-note", textContent: "ไม่มีไฟล์ PDF" })
+            )
+          )
+        ) : [h("div", { class: "hud-note", textContent: "ไม่พบข้อมูลลิงก์ไฟล์" })])
+      );
+      rulesModal.replaceChildren(h("div", { class: "ami-modal" },
+        h("div", { class: "ami-modal-head" },
+          h("h2", { textContent: title }),
+          h("button", { class: "hud-btn", textContent: "ปิด ✕", onclick: () => { rulesModal.hidden = true; } })
+        ),
+        body
+      ));
+    }
+
+    // AMI_RULES Manager Modal
+    let editingRuleId = null;
+    async function openRulesModal(prefill) {
+      rulesModal.hidden = false;
+      rulesModal.replaceChildren(h("div", { class: "ami-modal" },
+        h("div", { class: "ami-modal-head" },
+          h("h2", { textContent: "AMI_RULES — กฎและรูปแบบคำตอบของ AMI" }),
+          h("button", { class: "hud-btn", textContent: "ปิด ✕", onclick: () => { rulesModal.hidden = true; } })
+        ),
+        h("div", { class: "hud-note", textContent: "กำลังโหลดกฎจาก Google Sheet…" })
+      ));
+      try {
+        const res = await adapter.getRules();
+        const rules = (res && res.ok && Array.isArray(res.rules)) ? res.rules : [];
+        renderRulesModal(rules, prefill || null);
+      } catch (e) {
+        rulesModal.firstChild.lastChild.textContent = (e && e.message) || "โหลด AMI_RULES ไม่ได้";
+      }
+    }
+
+    function renderRulesModal(rules, prefill) {
+      editingRuleId = (prefill && prefill.rule_id) || null;
+      const catSel = h("select", {},
+        h("option", { value: "general", textContent: "general" }),
+        h("option", { value: "flights", textContent: "flights" }),
+        h("option", { value: "tdac", textContent: "tdac" }),
+        h("option", { value: "format", textContent: "format" }),
+        h("option", { value: "passport", textContent: "passport" }),
+        h("option", { value: "visa", textContent: "visa" }),
+        h("option", { value: "hotels", textContent: "hotels" })
+      );
+      if (prefill && prefill.category) catSel.value = prefill.category;
+      const titleIn = h("input", { type: "text", placeholder: "ชื่อกฎสั้นๆ (เช่น เรียงลำดับเที่ยวบิน)", value: (prefill && prefill.title) || "" });
+      const textIn  = h("textarea", { placeholder: "รายละเอียดกฎที่ต้องการให้ AMI ปฏิบัติตาม..." });
+      textIn.value = (prefill && prefill.rule_text) || "";
+      const saveBtn = h("button", { class: "hud-btn primary", textContent: editingRuleId ? "บันทึกการแก้ไข" : "+ เพิ่มกฎใหม่" });
+      const cancelEditBtn = h("button", { class: "hud-btn", textContent: "ล้างฟอร์ม", onclick: () => renderRulesModal(rules, null) });
+
+      saveBtn.onclick = async () => {
+        const rt = textIn.value.trim();
+        if (!rt) return;
+        saveBtn.disabled = true;
+        saveBtn.textContent = "กำลังบันทึก…";
+        try {
+          await adapter.saveRule({
+            rule_id: editingRuleId || "",
+            category: catSel.value,
+            title: titleIn.value.trim(),
+            rule_text: rt,
+            active: true,
+            source: "manual"
+          });
+          await openRulesModal();
+        } catch (e) {
+          saveBtn.disabled = false;
+          saveBtn.textContent = "บันทึก";
+        }
+      };
+
+      const form = h("div", { class: "ami-rule-form" },
+        catSel, titleIn, textIn,
+        h("div", { class: "ami-rule-form-actions" }, cancelEditBtn, saveBtn)
+      );
+
+      const listBox = h("div", { class: "ami-modal-body" },
+        ...rules.map(r => {
+          const item = h("div", { class: "ami-rule-item" + (r.active ? "" : " off") },
+            h("div", { class: "ami-rule-top" },
+              h("div", { style: "display:flex;gap:6px;align-items:center;flex-wrap:wrap;" },
+                h("span", { class: "ami-pill", textContent: r.category }),
+                h("span", { class: "ami-pill" + (r.source === "auto" ? " auto" : ""), textContent: r.source || "manual" }),
+                h("strong", { textContent: r.title || r.rule_id })
+              ),
+              h("div", { class: "ami-rule-btns" },
+                h("button", {
+                  textContent: r.active ? "เปิดอยู่" : "ปิดอยู่",
+                  onclick: async () => { await adapter.saveRule(Object.assign({}, r, { active: !r.active })); await openRulesModal(); }
+                }),
+                h("button", { textContent: "แก้ไข", onclick: () => renderRulesModal(rules, r) }),
+                h("button", { class: "danger", textContent: "ลบ", onclick: async () => { await adapter.deleteRule(r.rule_id); await openRulesModal(); } })
+              )
+            ),
+            h("div", { class: "ami-rule-text", textContent: r.rule_text })
+          );
+          return item;
+        })
+      );
+
+      rulesModal.replaceChildren(h("div", { class: "ami-modal" },
+        h("div", { class: "ami-modal-head" },
+          h("h2", { textContent: `AMI_RULES (${rules.length} กฎ)` }),
+          h("button", { class: "hud-btn", textContent: "ปิด ✕", onclick: () => { rulesModal.hidden = true; } })
+        ),
+        form,
+        listBox
+      ));
+    }
+
+    renderTopIcons(); renderPrefs(); setState("idle"); compact();
+    if (window.matchMedia("(min-width: 980px)").matches) { side.hidden = false; refreshChats(); }
+    loadModels(); pollStatus(); resumeWake();
+
+    return {
+      refreshChats, loadModels, setMsg,
+      destroy() {
+        prefs.power = false;
+        timers.forEach(clearInterval);
+        document.removeEventListener("visibilitychange", pollStatus);
+        if (canSpeak) speechSynthesis.removeEventListener("voiceschanged", pickVoice);
+        if (stopSphere) stopSphere();
+        stopSpeaking(); stopRec();
+        hud.remove();
+      }
+    };
+  }
+
+  // ── Sphere #036 (wireframe / gold-core) ─────────────────────
+  function initGoldSphere(canvas, getState) {
+    const cfg = {
+      pointCount: 96,
+      rotSpeedX: -0.0132,
+      rotSpeedY: 0.00963,
+      rotSpeedZ: -0.00975,
+      breatheAmp: 0.0315,
+      breatheSpeed: 0.817,
+      distortion: 0.0434,
+      noiseSpeed: 1.787,
+      pulseGlow: 0.565,
+      coreSize: 0.188,
+      lineWidth: 1.797,
+      rings: [
+        { radius: 0.6092, thickness: 2.76,  dash: [13.08, 5.08], speed: -0.01129, tilt:  0.0914, phase: -27.21479, opacity: 0.386 },
+        { radius: 0.7021, thickness: 1.893, dash: [10.6,  8.67], speed: -0.00943, tilt:  0.351,  phase: -20.18463, opacity: 0.773 },
+        { radius: 0.8184, thickness: 1.61,  dash: null,          speed:  0.0175,  tilt: -0.2257, phase:  49.02580, opacity: 0.691 }
+      ],
+      particles: [
+        { angle:  57.90, radius: 0.9029, speed:  0.02061, size: 1.742, trail: false, yOffset: -0.1187 },
+        { angle:  85.52, radius: 1.1350, speed:  0.03221, size: 3.479, trail: false, yOffset: -0.1302 },
+        { angle:  75.31, radius: 0.8108, speed:  0.02941, size: 2.060, trail: true,  yOffset:  0.0402 },
+        { angle: -63.51, radius: 1.1615, speed: -0.02710, size: 2.952, trail: false, yOffset:  0.0962 },
+        { angle: -46.45, radius: 1.1197, speed: -0.01989, size: 3.605, trail: true,  yOffset:  0.1394 },
+        { angle: -72.88, radius: 0.8215, speed: -0.02928, size: 3.313, trail: false, yOffset:  0.0119 },
+        { angle: -50.19, radius: 1.2434, speed: -0.02095, size: 3.685, trail: false, yOffset: -0.1666 },
+        { angle:  67.17, radius: 1.0361, speed:  0.02427, size: 3.548, trail: false, yOffset:  0.0663 },
+        { angle: -82.33, radius: 0.8618, speed: -0.03266, size: 3.537, trail: false, yOffset: -0.1257 },
+        { angle:  26.28, radius: 0.9690, speed:  0.00972, size: 1.976, trail: false, yOffset:  0.0218 }
+      ]
+    };
+
+    const THEMES = {
+      idle:      { primary: "#fbbf24", secondary: "#d97706", accent: "#fef3c7", bg: "rgba(50,35,0,0.35)" },
+      listening: { primary: "#3ddc97", secondary: "#059669", accent: "#d1fae5", bg: "rgba(5,50,32,0.35)" },
+      thinking:  { primary: "#40c8ff", secondary: "#f59e0b", accent: "#e0f7ff", bg: "rgba(8,42,60,0.4)" },
+      speaking:  { primary: "#fbbf24", secondary: "#fef3c7", accent: "#ffffff", bg: "rgba(70,48,0,0.45)" },
+      off:       { primary: "#6e93a6", secondary: "#334155", accent: "#94a3b8", bg: "rgba(15,23,42,0.2)" }
+    };
+
+    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    const SIZE = 480;
+    canvas.width = SIZE * dpr;
+    canvas.height = SIZE * dpr;
+    const ctx = canvas.getContext("2d");
+    ctx.scale(dpr, dpr);
+
+    const cx = SIZE / 2, cy = SIZE / 2;
+    const baseScale = SIZE * 0.32;
+
+    function rotatePoint(p, ax, ay, az) {
+      let x = p.x, y = p.y, z = p.z;
+      let y1 = y * Math.cos(ax) - z * Math.sin(ax), z1 = y * Math.sin(ax) + z * Math.cos(ax); y = y1; z = z1;
+      let x1 = x * Math.cos(ay) + z * Math.sin(ay); z1 = -x * Math.sin(ay) + z * Math.cos(ay); x = x1; z = z1;
+      x1 = x * Math.cos(az) - y * Math.sin(az); y1 = x * Math.sin(az) + y * Math.cos(az);
+      return { x: x1, y: y1, z: z };
+    }
+    function project(p, scale) {
+      const z = p.z + 2.8, f = scale / z;
+      return { x: cx + p.x * f, y: cy + p.y * f, depth: z, alpha: Math.max(0.15, Math.min(1, 1.6 / z)) };
+    }
+    const basePoints = [];
+    const phi = Math.PI * (3 - Math.sqrt(5));
+    for (let i = 0; i < cfg.pointCount; i++) {
+      const y = 1 - (i / (cfg.pointCount - 1)) * 2, r = Math.sqrt(1 - y * y), th = phi * i;
+      basePoints.push({ x: Math.cos(th) * r, y: y, z: Math.sin(th) * r });
+    }
+    const connections = [];
+    for (let i = 0; i < cfg.pointCount; i++) {
+      for (let k = 1; k <= 3; k++) connections.push([i, (i + k * 7) % cfg.pointCount]);
+    }
+
+    let ax = Math.random() * Math.PI * 2, ay = Math.random() * Math.PI * 2, az = 0, time = 0;
+    let last = performance.now(), rafId = 0, dead = false;
+
+    function loop(now) {
+      if (dead) return;
+      const dt = Math.min((now - last) / 1000, 0.05);
+      last = now;
+      const st = getState ? getState() : "idle";
+      const theme = THEMES[st] || THEMES.idle;
+      const mult = st === "thinking" ? 2.4 : (st === "speaking" ? 1.6 : (st === "off" ? 0.15 : 1));
+
+      time += dt * mult;
+      ax += cfg.rotSpeedX * mult;
+      ay += cfg.rotSpeedY * mult;
+      az += cfg.rotSpeedZ * mult;
+      for (const p of cfg.particles) p.angle += p.speed * mult;
+      for (const r of cfg.rings) r.phase += r.speed * mult;
+
+      ctx.clearRect(0, 0, SIZE, SIZE);
+      const amp = st === "speaking" ? 0.075 : cfg.breatheAmp;
+      const spd = st === "speaking" ? 6.5 : cfg.breatheSpeed;
+      const breath = 1 + Math.sin(time * spd) * amp;
+      const glowR = baseScale * 1.6 * breath;
+
+      const bg = ctx.createRadialGradient(cx, cy, 0, cx, cy, glowR);
+      bg.addColorStop(0, theme.bg);
+      bg.addColorStop(0.5, "rgba(0,0,0,0)");
+      bg.addColorStop(1, "rgba(0,0,0,0)");
+      ctx.fillStyle = bg;
+      ctx.fillRect(0, 0, SIZE, SIZE);
+
+      const scale = baseScale * breath;
+
+      // Rings
+      for (const ring of cfg.rings) {
+        ctx.save();
+        ctx.translate(cx, cy);
+        ctx.rotate(ring.phase);
+        ctx.scale(1, Math.cos(ring.tilt) * 0.55 + 0.45);
+        const r = ring.radius * scale;
+        ctx.beginPath(); ctx.arc(0, 0, r, 0, Math.PI * 2);
+        ctx.strokeStyle = theme.primary;
+        ctx.globalAlpha = ring.opacity * (0.7 + 0.3 * Math.sin(time * 1.5 + ring.phase));
+        ctx.lineWidth = ring.thickness;
+        ctx.setLineDash(ring.dash || []);
+        ctx.stroke();
+        ctx.globalAlpha = ring.opacity * 0.22;
+        ctx.lineWidth = ring.thickness + 3;
+        ctx.stroke();
+        ctx.setLineDash([]);
+        ctx.restore();
+      }
+      ctx.globalAlpha = 1;
+
+      // Wireframe sphere
+      const rotated = basePoints.map(p => {
+        const noise = 1 + Math.sin(p.x * 5 + time * cfg.noiseSpeed) * cfg.distortion
+                        + Math.cos(p.y * 4 + time * cfg.noiseSpeed * 0.7) * cfg.distortion * 0.6;
+        return rotatePoint({ x: p.x * noise, y: p.y * noise, z: p.z * noise }, ax, ay, az);
+      });
+      const proj = rotated.map(p => project(p, scale));
+
+      ctx.lineWidth = cfg.lineWidth;
+      ctx.strokeStyle = theme.primary;
+      for (const [i, j] of connections) {
+        const a = proj[i], b = proj[j];
+        if (!a || !b) continue;
+        ctx.globalAlpha = (a.alpha + b.alpha) * 0.28;
+        ctx.beginPath(); ctx.moveTo(a.x, a.y); ctx.lineTo(b.x, b.y); ctx.stroke();
+      }
+      for (const p of proj) {
+        ctx.beginPath(); ctx.arc(p.x, p.y, 1.4, 0, Math.PI * 2);
+        ctx.fillStyle = theme.accent;
+        ctx.globalAlpha = p.alpha;
+        ctx.fill();
+      }
+      ctx.globalAlpha = 1;
+
+      // Core glow
+      const pulse = 0.85 + 0.15 * Math.sin(time * 2.2);
+      const cr = cfg.coreSize * scale * pulse;
+      const g = ctx.createRadialGradient(cx, cy, 0, cx, cy, cr * 2.2);
+      g.addColorStop(0, theme.accent);
+      g.addColorStop(0.35, theme.primary);
+      g.addColorStop(1, "rgba(0,0,0,0)");
+      ctx.globalAlpha = 0.55 * cfg.pulseGlow;
+      ctx.fillStyle = g;
+      ctx.beginPath(); ctx.arc(cx, cy, cr * 2.2, 0, Math.PI * 2); ctx.fill();
+      ctx.globalAlpha = 1;
+
+      // Orbiting particles
+      for (const p of cfg.particles) {
+        const x = Math.cos(p.angle) * p.radius * scale;
+        const y = Math.sin(p.angle) * p.radius * scale * 0.55 + p.yOffset * scale;
+        const depth = 1 + Math.sin(p.angle) * 0.3;
+        const px = cx + x, py = cy + y;
+        if (p.trail) {
+          const tx = Math.cos(p.angle - p.speed * 12) * p.radius * scale;
+          const ty = Math.sin(p.angle - p.speed * 12) * p.radius * scale * 0.55 + p.yOffset * scale;
+          ctx.beginPath(); ctx.moveTo(cx + tx, cy + ty); ctx.lineTo(px, py);
+          ctx.strokeStyle = theme.primary; ctx.globalAlpha = 0.25; ctx.lineWidth = 1; ctx.stroke();
+        }
+        ctx.beginPath(); ctx.arc(px, py, p.size * depth, 0, Math.PI * 2);
+        ctx.fillStyle = theme.accent; ctx.globalAlpha = 0.7 + 0.3 * Math.sin(time * 3 + p.angle); ctx.fill();
+        ctx.beginPath(); ctx.arc(px, py, p.size * 2.5, 0, Math.PI * 2);
+        ctx.fillStyle = theme.primary; ctx.globalAlpha = 0.15; ctx.fill();
+      }
+      ctx.globalAlpha = 1;
+
+      rafId = requestAnimationFrame(loop);
+    }
+    rafId = requestAnimationFrame(loop);
+    return () => { dead = true; cancelAnimationFrame(rafId); };
+  }
+
+  // ── 3. GitHub Pages Adapter (doPost fetch) ──────────────────
+  const GAS_URL = "https://script.google.com/macros/s/AKfycbyl3GiPmL5AdmTd7ivvGgOvWLBo-TuLKNhz6TQMbamBp74JUOQYTHD8T5AJmaENG8Bqbw/exec";
+  const App = {
+    token: localStorage.getItem("ami_gh_token") || null,
+    user: JSON.parse(localStorage.getItem("ami_gh_user") || "null"),
+  };
+  let hudInstance = null;
+
+  async function gasCall(fnName, ...args) {
+    const resp = await fetch(GAS_URL, {
+      method: "POST",
+      headers: { "Content-Type": "text/plain;charset=utf-8" },
+      body: JSON.stringify({ fn: fnName, args: args }),
+    });
+    const text = await resp.text();
+    let data;
+    try { data = JSON.parse(text); } catch (_) { throw new Error("Invalid server response"); }
+    if (data && data.__error) throw new Error(data.__error);
+    return data;
+  }
+
+  function showLoginView(errMsg) {
+    if (hudInstance) { hudInstance.destroy(); hudInstance = null; }
+    document.getElementById("ami-hud-root").hidden = true;
+    document.getElementById("gh-login-wrap").hidden = false;
+    const errEl = document.getElementById("gh-login-err");
+    errEl.textContent = errMsg || "";
+  }
+
+  function showHudView() {
+    document.getElementById("gh-login-wrap").hidden = true;
+    document.getElementById("ami-hud-root").hidden = false;
+    const root = document.getElementById("ami-hud-root");
+    if (hudInstance) return;
+    hudInstance = mountHud(root, {
+      statusEveryMs: 30000,
+      loadModels: () => gasCall("AMI_getModels", App.token),
+      status: () => gasCall("AMI_getStatus", App.token),
+      listChats: async () => {
+        const res = await gasCall("AMI_listChats", App.token);
+        return (res && res.ok && res.chats) ? res.chats : [];
+      },
+      openChat: async (id) => {
+        const res = await gasCall("AMI_openChat", App.token, id);
+        if (!res || !res.ok) throw new Error((res && res.msg) || "Open failed");
+        return res;
+      },
+      chat: (body) => gasCall("AMI_chat", App.token, body),
+      getRules: () => gasCall("AMI_getRules", App.token),
+      saveRule: (rule) => gasCall("AMI_saveRule", App.token, rule),
+      deleteRule: (ruleId) => gasCall("AMI_deleteRule", App.token, ruleId),
+      learnFromChat: (payload) => gasCall("AMI_learnFromChat", App.token, payload),
+      menu: [
+        ...(App.user && App.user.role === "SuperAdmin" ? [{ label: "เปิดระบบจัดการ (Apps Script)", onClick: () => window.open(GAS_URL, "_blank") }] : []),
+        { label: "ออกจากระบบ (Sign Out)", danger: true, onClick: () => doLogout() }
+      ]
+    });
+  }
+
+  async function doLogout() {
+    try { if (App.token) await gasCall("logout", App.token); } catch (_) {}
+    localStorage.removeItem("ami_gh_token");
+    localStorage.removeItem("ami_gh_user");
+    App.token = null;
+    App.user = null;
+    showLoginView();
+  }
+
+  document.getElementById("gh-login-form").addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const u = document.getElementById("gh-user").value.trim();
+    const p = document.getElementById("gh-pass").value;
+    const btn = document.getElementById("gh-login-btn");
+    const errEl = document.getElementById("gh-login-err");
+    if (!u || !p) { errEl.textContent = "กรุณากรอกชื่อผู้ใช้และรหัสผ่าน"; return; }
+    btn.disabled = true; btn.textContent = "กำลังเข้าสู่ระบบ…"; errEl.textContent = "";
+    try {
+      const res = await gasCall("login", u, p);
+      if (!res || !res.ok) {
+        errEl.textContent = (res && res.msg) || "ชื่อผู้ใช้หรือรหัสผ่านไม่ถูกต้อง";
+        return;
+      }
+      if (!res.user || (res.user.role !== "SuperAdmin" && res.user.role !== "Admin")) {
+        errEl.textContent = "สิทธิ์ไม่เพียงพอ (หน้านี้สำหรับ SuperAdmin และ Admin เท่านั้น)";
+        return;
+      }
+      App.token = res.token;
+      App.user = res.user;
+      localStorage.setItem("ami_gh_token", res.token);
+      localStorage.setItem("ami_gh_user", JSON.stringify(res.user));
+      showHudView();
+    } catch (err) {
+      errEl.textContent = (err && err.message) || "เชื่อมต่อเซิร์ฟเวอร์ไม่ได้";
+    } finally {
+      btn.disabled = false; btn.textContent = "เข้าสู่ระบบ AMI";
+    }
+  });
+
+  window.addEventListener("load", async () => {
+    if (!App.token || !App.user) { showLoginView(); return; }
+    try {
+      const chk = await gasCall("verifySession", App.token);
+      if (chk && (App.user.role === "SuperAdmin" || App.user.role === "Admin")) {
+        showHudView();
+      } else {
+        showLoginView();
+      }
+    } catch (_) {
+      showLoginView();
+    }
+  });
+})();
+</script>
+
+</body>
+</html>
