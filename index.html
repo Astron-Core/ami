@@ -2,17 +2,17 @@
 <html lang="th">
 <head>
 <meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 <title>AMI AI HUD — TravelFlow</title>
 </head>
 <body>
 <style>
-  .gh-login-wrap { min-height: 100vh; display: flex; align-items: center; justify-content: center; padding: 20px; background: radial-gradient(ellipse at 50% 30%, #0b2230 0%, #050b10 70%); }
+  .gh-login-wrap { min-height: 100vh; min-height: 100dvh; display: flex; align-items: center; justify-content: center; padding: 20px; background: radial-gradient(ellipse at 50% 30%, #0b2230 0%, #050b10 70%); }
   .gh-login-wrap[hidden] { display: none; }
   .gh-login-card { width: min(380px, 100%); padding: 28px 24px; border-radius: 16px; border: 1px solid rgba(64,200,255,.28); background: rgba(10,30,42,.78); box-shadow: 0 20px 60px rgba(0,0,0,.65), 0 0 32px rgba(64,200,255,.12); display: flex; flex-direction: column; gap: 14px; }
   .gh-login-title { text-align: center; font-family: "Cascadia Mono", monospace; font-size: 26px; font-weight: 700; letter-spacing: .35em; color: #fbbf24; text-shadow: 0 0 16px rgba(251,191,36,.45); }
   .gh-login-sub { text-align: center; font-size: 12.5px; color: #6e93a6; margin-top: -6px; }
-  .gh-login-card input { width: 100%; box-sizing: border-box; min-height: 44px; border-radius: 10px; border: 1px solid rgba(64,200,255,.25); background: rgba(5,20,28,.85); color: #d8f3ff; padding: 0 12px; font-size: 14px; }
+  .gh-login-card input { width: 100%; box-sizing: border-box; min-height: 44px; border-radius: 10px; border: 1px solid rgba(64,200,255,.25); background: rgba(5,20,28,.85); color: #d8f3ff; padding: 0 12px; font-size: 16px; }
   .gh-login-card input:focus { outline: 2px solid #40c8ff; }
   .gh-login-btn { min-height: 44px; border-radius: 10px; border: none; background: linear-gradient(135deg, #40c8ff, #0284c7); color: #031520; font-weight: 700; font-size: 14px; cursor: pointer; }
   .gh-login-btn:disabled { opacity: .55; cursor: wait; }
@@ -62,6 +62,7 @@
     display: flex !important;
     flex-direction: column;
     height: 100vh;
+    height: 100dvh;
     width: 100%;
     font-family: "Noto Sans Thai", "Leelawadee UI", "DM Sans", sans-serif;
   }
@@ -90,11 +91,22 @@
   .hud-top select { min-width: 0; flex: 0 1 320px; }
   .hud-side, .hud-log { scrollbar-width: thin; scrollbar-color: var(--hud-cyan-dim) transparent; }
   @media (max-width: 640px) {
+    .hud-top { padding: 8px 10px; gap: 6px; row-gap: 6px; }
+    .hud-brand { font-size: 16px; letter-spacing: .2em; }
+    .hud-clock { font-size: 13px; }
+    .hud-icon { min-width: 36px; min-height: 36px; padding: 0 8px; font-size: 14px; border-radius: 9px; }
     .hud-weather { display: none; }
-    .hud-top select { order: 10; flex: 1 1 100%; }
+    .hud-top select { order: 10; flex: 1 1 100%; min-height: 36px; font-size: 12.5px; }
+    .hud-log { padding: 8px 10px; gap: 8px; }
+    .hud-entry { max-width: 96%; padding: 8px 11px; font-size: 14px; }
+    .hud-composer { padding: 8px 10px max(10px, env(safe-area-inset-bottom)); gap: 6px; }
+    .hud-composer textarea { min-height: 42px; padding: 9px 12px; font-size: 16px; }
+    .hud-btn { min-height: 42px; min-width: 44px; padding: 0 12px; }
+    .ami-flight-tbl th, .ami-flight-tbl td { padding: 8px 9px; font-size: 12px; }
   }
 
-  /* Orb (Sphere #036 — wireframe / gold-core) */
+  /* Orb (AMI Core — Sphere #036) */
+  .hud-core[hidden] { display: none !important; }
   .hud-core { display: flex; flex-direction: column; align-items: center; padding: 10px 0 4px; transition: padding .3s; }
   .hud-orb { position: relative; width: 190px; height: 190px; cursor: pointer; transition: width .3s, height .3s, filter .3s; -webkit-tap-highlight-color: transparent; }
   .hud-orb canvas { width: 100%; height: 100%; display: block; pointer-events: none; }
@@ -337,7 +349,7 @@
   const pad = (n) => String(n).padStart(2, "0");
 
   function mountHud(root, adapter) {
-    const prefs = Object.assign({ voiceReply: true, power: true, wake: false, model: null }, loadPrefs());
+    const prefs = Object.assign({ voiceReply: true, power: true, wake: false, showCore: false, model: null }, loadPrefs());
     const Rec = window.SpeechRecognition || window.webkitSpeechRecognition;
     const canListen = !!Rec;
     const canSpeak = "speechSynthesis" in window;
@@ -363,7 +375,7 @@
     const orb = h("div", { class: "hud-orb", role: "button", "aria-label": "แตะเพื่อพูด หรือหยุด", onclick: orbTap }, orbCanvas);
     const stopSphere = initGoldSphere(orbCanvas, () => state);
     const stateLine = h("div", { class: "hud-state" });
-    const core = h("div", { class: "hud-core" }, orb, stateLine);
+    const core = h("div", { class: "hud-core", hidden: !prefs.showCore }, orb, stateLine);
 
     const log = h("div", { class: "hud-log", "aria-live": "polite" });
     const msg = h("div", { class: "hud-msg" });
@@ -760,6 +772,8 @@
 
     function renderPrefs() {
       const kids = [
+        h("label", { class: "hud-toggle" }, h("span", { textContent: "แสดง AMI Core (ลูกบอลสถานะ)" }),
+          h("input", { type: "checkbox", checked: prefs.showCore, onchange: (e) => { prefs.showCore = e.target.checked; savePrefs(prefs); core.hidden = !prefs.showCore; } })),
         h("label", { class: "hud-toggle" }, h("span", { textContent: "อ่านคำตอบออกเสียง" }),
           h("input", { type: "checkbox", checked: prefs.voiceReply, onchange: (e) => { prefs.voiceReply = e.target.checked; savePrefs(prefs); renderTopIcons(); } })),
       ];
@@ -1633,8 +1647,7 @@
     if (hudInstance) { hudInstance.destroy(); hudInstance = null; }
     document.getElementById("ami-hud-root").hidden = true;
     document.getElementById("gh-login-wrap").hidden = false;
-    const errEl = document.getElementById("gh-login-err");
-    errEl.textContent = errMsg || "";
+    document.getElementById("gh-login-err").textContent = errMsg || "";
   }
 
   function showHudView() {
@@ -1686,16 +1699,12 @@
     btn.disabled = true; btn.textContent = "กำลังเข้าสู่ระบบ…"; errEl.textContent = "";
     try {
       const res = await gasCall("login", u, p);
-      if (!res || !res.ok) {
-        errEl.textContent = (res && res.msg) || "ชื่อผู้ใช้หรือรหัสผ่านไม่ถูกต้อง";
-        return;
-      }
+      if (!res || !res.ok) { errEl.textContent = (res && res.msg) || "ชื่อผู้ใช้หรือรหัสผ่านไม่ถูกต้อง"; return; }
       if (!res.user || (res.user.role !== "SuperAdmin" && res.user.role !== "Admin")) {
         errEl.textContent = "สิทธิ์ไม่เพียงพอ (หน้านี้สำหรับ SuperAdmin และ Admin เท่านั้น)";
         return;
       }
-      App.token = res.token;
-      App.user = res.user;
+      App.token = res.token; App.user = res.user;
       localStorage.setItem("ami_gh_token", res.token);
       localStorage.setItem("ami_gh_user", JSON.stringify(res.user));
       showHudView();
@@ -1710,14 +1719,9 @@
     if (!App.token || !App.user) { showLoginView(); return; }
     try {
       const chk = await gasCall("verifySession", App.token);
-      if (chk && (App.user.role === "SuperAdmin" || App.user.role === "Admin")) {
-        showHudView();
-      } else {
-        showLoginView();
-      }
-    } catch (_) {
-      showLoginView();
-    }
+      if (chk && (App.user.role === "SuperAdmin" || App.user.role === "Admin")) showHudView();
+      else showLoginView();
+    } catch (_) { showLoginView(); }
   });
 })();
 </script>
