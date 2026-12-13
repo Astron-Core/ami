@@ -16,15 +16,25 @@
   .gh-login-card input:focus { outline: 2px solid #40c8ff; }
   .gh-login-btn { min-height: 44px; border-radius: 10px; border: none; background: linear-gradient(135deg, #40c8ff, #0284c7); color: #031520; font-weight: 700; font-size: 14px; cursor: pointer; }
   .gh-login-btn:disabled { opacity: .55; cursor: wait; }
+  .gh-line-btn { min-height: 44px; border-radius: 10px; border: none; background: #06c755; color: #fff; font-weight: 700; font-size: 14px; cursor: pointer; display: flex; align-items: center; justify-content: center; gap: 8px; }
+  .gh-line-btn:hover { filter: brightness(1.06); }
+  .gh-line-btn[hidden] { display: none; }
+  .gh-line-banner { padding: 10px 12px; border-radius: 10px; border: 1px solid rgba(6,199,85,.45); background: rgba(6,199,85,.12); color: #86efac; font-size: 12.5px; text-align: center; line-height: 1.45; }
+  .gh-line-banner[hidden] { display: none; }
+  .gh-or { text-align: center; font-size: 11.5px; color: #6e93a6; letter-spacing: .12em; }
+  .gh-or[hidden] { display: none; }
   .gh-login-err { min-height: 1.2em; text-align: center; font-size: 12.5px; color: #ff5d6c; }
 </style>
 <div id="gh-login-wrap" class="gh-login-wrap">
   <form id="gh-login-form" class="gh-login-card">
     <div class="gh-login-title">AMI</div>
     <div class="gh-login-sub">TravelFlow AI Assistant · GitHub Pages</div>
+    <div id="gh-line-banner" class="gh-line-banner" hidden></div>
     <input id="gh-user" type="text" placeholder="Username" autocomplete="username">
     <input id="gh-pass" type="password" placeholder="Password" autocomplete="current-password">
     <button id="gh-login-btn" class="gh-login-btn" type="submit">เข้าสู่ระบบ AMI</button>
+    <div id="gh-or" class="gh-or" hidden>— หรือ —</div>
+    <button id="gh-line-btn" class="gh-line-btn" type="button" hidden>เข้าสู่ระบบด้วย LINE</button>
     <div id="gh-login-err" class="gh-login-err"></div>
   </form>
 </div>
@@ -1689,6 +1699,26 @@
     showLoginView();
   }
 
+  let pendingLinkTicket = null;
+  let lineChannelId = "";
+
+  function getRedirectUri() {
+    return window.location.origin + window.location.pathname;
+  }
+
+  document.getElementById("gh-line-btn").addEventListener("click", () => {
+    if (!lineChannelId) return;
+    const state = Math.random().toString(36).slice(2) + Date.now().toString(36);
+    sessionStorage.setItem("ami_line_state", state);
+    const url = "https://access.line.me/oauth2/v2.1/authorize"
+      + "?response_type=code"
+      + "&client_id=" + encodeURIComponent(lineChannelId)
+      + "&redirect_uri=" + encodeURIComponent(getRedirectUri())
+      + "&state=" + encodeURIComponent(state)
+      + "&scope=" + encodeURIComponent("profile openid");
+    window.location.href = url;
+  });
+
   document.getElementById("gh-login-form").addEventListener("submit", async (e) => {
     e.preventDefault();
     const u = document.getElementById("gh-user").value.trim();
@@ -1696,14 +1726,18 @@
     const btn = document.getElementById("gh-login-btn");
     const errEl = document.getElementById("gh-login-err");
     if (!u || !p) { errEl.textContent = "กรุณากรอกชื่อผู้ใช้และรหัสผ่าน"; return; }
-    btn.disabled = true; btn.textContent = "กำลังเข้าสู่ระบบ…"; errEl.textContent = "";
+    btn.disabled = true; btn.textContent = pendingLinkTicket ? "กำลังผูกบัญชี LINE…" : "กำลังเข้าสู่ระบบ…"; errEl.textContent = "";
     try {
-      const res = await gasCall("login", u, p);
+      const res = pendingLinkTicket
+        ? await gasCall("AMI_bindLineAndLogin", pendingLinkTicket, u, p)
+        : await gasCall("login", u, p);
       if (!res || !res.ok) { errEl.textContent = (res && res.msg) || "ชื่อผู้ใช้หรือรหัสผ่านไม่ถูกต้อง"; return; }
       if (!res.user || (res.user.role !== "SuperAdmin" && res.user.role !== "Admin")) {
         errEl.textContent = "สิทธิ์ไม่เพียงพอ (หน้านี้สำหรับ SuperAdmin และ Admin เท่านั้น)";
         return;
       }
+      pendingLinkTicket = null;
+      document.getElementById("gh-line-banner").hidden = true;
       App.token = res.token; App.user = res.user;
       localStorage.setItem("ami_gh_token", res.token);
       localStorage.setItem("ami_gh_user", JSON.stringify(res.user));
@@ -1711,11 +1745,61 @@
     } catch (err) {
       errEl.textContent = (err && err.message) || "เชื่อมต่อเซิร์ฟเวอร์ไม่ได้";
     } finally {
-      btn.disabled = false; btn.textContent = "เข้าสู่ระบบ AMI";
+      btn.disabled = false; btn.textContent = pendingLinkTicket ? "ยืนยันและผูกบัญชี LINE" : "เข้าสู่ระบบ AMI";
     }
   });
 
   window.addEventListener("load", async () => {
+    // 1) ตรวจว่า LINE Login เปิดใช้งานหรือไม่
+    gasCall("AMI_getLineLoginConfig").then(cfg => {
+      if (cfg && cfg.ok && cfg.enabled && cfg.channel_id) {
+        lineChannelId = cfg.channel_id;
+        document.getElementById("gh-or").hidden = false;
+        document.getElementById("gh-line-btn").hidden = false;
+      }
+    }).catch(() => {});
+
+    // 2) รับ Callback จาก LINE OAuth (?code=...&state=...)
+    const qs = new URLSearchParams(window.location.search);
+    const code = qs.get("code");
+    const state = qs.get("state");
+    if (code) {
+      const savedState = sessionStorage.getItem("ami_line_state");
+      sessionStorage.removeItem("ami_line_state");
+      window.history.replaceState({}, document.title, getRedirectUri());
+      showLoginView();
+      if (!savedState || state !== savedState) {
+        document.getElementById("gh-login-err").textContent = "State ไม่ถูกต้อง กรุณากดเข้าสู่ระบบด้วย LINE ใหม่อีกครั้ง";
+        return;
+      }
+      document.getElementById("gh-login-err").textContent = "กำลังตรวจสอบบัญชี LINE…";
+      try {
+        const res = await gasCall("AMI_loginWithLine", code, getRedirectUri());
+        if (res && res.ok && res.user) {
+          App.token = res.token; App.user = res.user;
+          localStorage.setItem("ami_gh_token", res.token);
+          localStorage.setItem("ami_gh_user", JSON.stringify(res.user));
+          document.getElementById("gh-login-err").textContent = "";
+          showHudView();
+          return;
+        }
+        if (res && res.needs_link && res.link_ticket) {
+          pendingLinkTicket = res.link_ticket;
+          const banner = document.getElementById("gh-line-banner");
+          banner.textContent = `พบ LINE: ${(res.line_profile && res.line_profile.display_name) || "User"} — กรุณากรอก Username และ Password 1 ครั้งเพื่อผูกบัญชี`;
+          banner.hidden = false;
+          document.getElementById("gh-login-btn").textContent = "ยืนยันและผูกบัญชี LINE";
+          document.getElementById("gh-login-err").textContent = "";
+          return;
+        }
+        document.getElementById("gh-login-err").textContent = (res && res.msg) || "เข้าสู่ระบบด้วย LINE ไม่สำเร็จ";
+      } catch (err) {
+        document.getElementById("gh-login-err").textContent = (err && err.message) || "เชื่อมต่อเซิร์ฟเวอร์ไม่ได้";
+      }
+      return;
+    }
+
+    // 3) กู้คืน Session เดิม
     if (!App.token || !App.user) { showLoginView(); return; }
     try {
       const chk = await gasCall("verifySession", App.token);
