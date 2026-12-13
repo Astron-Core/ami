@@ -823,9 +823,7 @@
             h("th", { textContent: "สถานะบิน" }),
             h("th", { textContent: "ผู้โดยสาร / PNR / TICKET" }),
             h("th", { textContent: "เส้นทาง & ไฟล์ต" }),
-            h("th", { textContent: "วัน-เวลาเดินทาง" }),
-            h("th", { textContent: "ISSUED" }),
-            h("th", { textContent: "ไฟล์ / ดูเพิ่ม" })
+            h("th", { textContent: "วัน-เวลาเดินทาง" })
           )
         );
         const tbody = h("tbody", {}, ...slice.map(r => {
@@ -868,27 +866,29 @@
             " · TKT: ", h("span", { class: "tkt", textContent: r.ticket_no || "-" })
           );
 
-          const pdfCell = r.drive_url
-            ? h("a", { class: "ami-pdf-btn", href: r.drive_url, target: "_blank", rel: "noopener", textContent: "📄 PDF" })
-            : h("span", { class: "hud-note", textContent: "-" });
+          const pdfBtn = r.drive_url
+            ? h("div", { style: "margin-top:6px;" }, h("a", { class: "ami-pdf-btn", href: r.drive_url, target: "_blank", rel: "noopener", textContent: "📄 PDF" }))
+            : null;
 
           return h("tr", {},
-            h("td", {}, h("span", { class: "ami-st-pill " + st.cls, textContent: st.text })),
+            h("td", {}, h("span", { class: "ami-st-pill " + st.cls, textContent: st.text }), pdfBtn),
             h("td", {}, paxTop, paxSub),
             h("td", {},
-              h("div", { class: "ami-flt-route", textContent: `${r.origin || "?"} → ${r.destination || "?"}` }),
-              h("div", { class: "ami-flt-no", textContent: r.flight_no || r.airline || "-" })
+              h("div", { style: "display:flex;align-items:center;gap:8px;flex-wrap:wrap;white-space:nowrap;" },
+                h("span", { class: "ami-flt-route", textContent: `${r.origin || "?"} → ${r.destination || "?"}` }),
+                h("span", { class: "ami-flt-no", style: "margin-top:0;", textContent: `✈ ${r.flight_no || r.airline || "-"}` })
+              )
             ),
             h("td", {},
-              h("div", { class: "ami-dt-date", textContent: r.depart_date || "-" }),
-              h("div", { class: "ami-dt-time", textContent: `${r.depart_time || "--:--"} → ${r.arrive_time || "--:--"}` })
-            ),
-            h("td", { class: "ami-issued", textContent: r.issued_date || "-" }),
-            h("td", {}, pdfCell)
+              h("div", { style: "display:flex;align-items:center;gap:8px;flex-wrap:wrap;white-space:nowrap;" },
+                h("span", { class: "ami-dt-date", textContent: r.depart_date || "-" }),
+                h("span", { class: "ami-dt-time", style: "margin-top:0;", textContent: `🕒 ${r.depart_time || "--:--"} → ${r.arrive_time || "--:--"}` })
+              )
+            )
           );
         }));
 
-        const tbl = h("table", { class: "ami-flight-tbl" }, thead, tbody);
+        const tbl = h("table", { class: "ami-flight-tbl", style: "min-width:460px;" }, thead, tbody);
         const foot = h("div", { class: "ami-flight-foot" },
           h("span", { textContent: `แสดง ${start + 1}–${Math.min(start + slice.length, rows.length)} จากทั้งหมด ${rows.length} ไฟล์ต (หน้า ${page}/${totalPages})` }),
           h("div", { class: "ami-pager" },
@@ -1093,9 +1093,7 @@
           h("tr", {},
             h("th", { textContent: "สถานะวีซ่า" }),
             h("th", { textContent: "ผู้เดินทาง (ชื่อ – สกุล / PASSPORT)" }),
-            h("th", { textContent: "เลขวีซ่า / ประเภท" }),
             h("th", { textContent: "EFFECTIVE (VALID FROM – UNTIL)" }),
-            h("th", { textContent: "TRANSACTION / ออกให้เมื่อ" }),
             h("th", { textContent: "PDF" })
           )
         );
@@ -1104,7 +1102,6 @@
             ? h("span", { class: "ami-st-pill", style: "background:rgba(168,85,247,.16);border:1px solid rgba(168,85,247,.5);color:#d8b4fe;", textContent: "✓ ใช้งานได้" })
             : h("span", { class: "ami-st-pill ami-st-past", textContent: "หมดอายุ" });
           const ppLine = [r.passport_no ? `PP: ${r.passport_no}` : "", r.nationality || "", r.date_of_birth ? `DOB: ${r.date_of_birth}` : ""].filter(Boolean).join(" · ");
-          const subLine = [r.no_of_entry || "", r.place_of_issue || ""].filter(Boolean).join(" · ");
           const pdfCell = r.drive_url
             ? h("a", { class: "ami-pdf-btn", href: r.drive_url, target: "_blank", rel: "noopener", textContent: "📄 PDF" })
             : h("span", { class: "hud-note", textContent: "-" });
@@ -1116,25 +1113,14 @@
               ppLine ? h("div", { class: "ami-flt-no", textContent: ppLine }) : null
             ),
             h("td", {},
-              h("div", { style: "display:flex;align-items:center;gap:6px;flex-wrap:wrap;" },
-                h("span", { class: "ami-pax-name", textContent: r.visa_number || "-" }),
-                r.visa_type ? h("span", { class: "ami-st-pill ami-st-today", style: "font-size:10.5px;padding:1px 8px;", textContent: r.visa_type }) : null
-              ),
-              subLine ? h("div", { class: "ami-flt-no", textContent: subLine }) : null
-            ),
-            h("td", {},
               h("div", { class: "ami-dt-date", textContent: r.valid_from || "-" }),
               h("div", { class: "ami-dt-time", textContent: r.valid_until ? `ถึง: ${r.valid_until}` : "-" })
-            ),
-            h("td", {},
-              h("div", { class: "ami-dt-date", style: "font-size:12px;", textContent: r.transaction_ref || "-" }),
-              h("div", { class: "ami-dt-time", textContent: r.issue_date ? `Issue: ${r.issue_date}` : "-" })
             ),
             h("td", {}, pdfCell)
           );
         }));
 
-        const tbl = h("table", { class: "ami-flight-tbl" }, thead, tbody);
+        const tbl = h("table", { class: "ami-flight-tbl", style: "min-width:460px;" }, thead, tbody);
         const foot = h("div", { class: "ami-flight-foot" },
           h("span", { textContent: `แสดง ${start + 1}–${Math.min(start + slice.length, rows.length)} จากทั้งหมด ${rows.length} รายการ (หน้า ${page}/${totalPages})` }),
           h("div", { class: "ami-pager" },
@@ -1162,16 +1148,12 @@
             h("th", { textContent: "Check-in / Check-out" }),
             h("th", { textContent: "โรงแรม / เมือง" }),
             h("th", { textContent: "ผู้เข้าพัก" }),
-            h("th", { textContent: "แหล่ง / Booking Ref" }),
-            h("th", { textContent: "ห้อง / ยอดเงิน" }),
             h("th", { textContent: "ไฟล์ PDF" })
           )
         );
         const tbody = h("tbody", {}, ...slice.map(r => {
           const stCls = r.stay_status === "Upcoming" ? "ami-st-soon" : (r.stay_status === "Past" ? "ami-st-past" : "ami-st-today");
-          const srcCls = r.source === "TBO" ? "ami-st-today" : "ami-bdg-hotel";
           const nightsTxt = r.nights ? ` · ${r.nights} คืน` : "";
-          const amtTxt = [r.currency, r.total_amount].filter(Boolean).join(" ") || "-";
           const guestSub = (r.guest_names && r.guest_names !== r.lead_guest) ? r.guest_names : "";
 
           const pdfBox = h("div", { style: "display:flex;gap:6px;flex-wrap:wrap;" });
@@ -1195,22 +1177,11 @@
               h("div", { class: "ami-pax-name", textContent: r.lead_guest || "-" }),
               guestSub ? h("div", { class: "ami-flt-no", textContent: guestSub }) : null
             ),
-            h("td", {},
-              h("div", { style: "display:flex;align-items:center;gap:7px;flex-wrap:wrap;" },
-                h("span", { class: "ami-st-pill " + srcCls, style: "margin-left:0;font-size:10.5px;padding:2px 8px;", textContent: r.source || "HOTEL" }),
-                h("span", { style: "color:#f5c451;font-family:var(--mono);font-weight:700;font-size:12.5px;", textContent: r.booking_ref || "-" })
-              ),
-              h("div", { class: "ami-dt-time", textContent: r.booked_date ? `Booked: ${r.booked_date}` : "-" })
-            ),
-            h("td", {},
-              h("div", { class: "ami-pax-name", textContent: amtTxt }),
-              h("div", { class: "ami-flt-no", textContent: r.room_type || "-" })
-            ),
             h("td", {}, pdfBox)
           );
         }));
 
-        const tbl = h("table", { class: "ami-flight-tbl" }, thead, tbody);
+        const tbl = h("table", { class: "ami-flight-tbl", style: "min-width:460px;" }, thead, tbody);
         const foot = h("div", { class: "ami-flight-foot" },
           h("span", { textContent: `แสดง ${start + 1}–${Math.min(start + slice.length, rows.length)} จากทั้งหมด ${rows.length} รายการ (หน้า ${page}/${totalPages})` }),
           h("div", { class: "ami-pager" },
@@ -1245,50 +1216,42 @@
         const thead = h("thead", {},
           h("tr", {},
             h("th", { textContent: "สถานะเข้าไทย" }),
-            h("th", { textContent: "ผู้เดินทาง / PASSPORT / TDAC NO." }),
-            h("th", { textContent: "วันเข้า – ออก / ไฟล์ต" }),
-            h("th", { textContent: "ที่พักในไทย" }),
-            h("th", { textContent: "TRANSACTION / เมล" }),
-            h("th", { textContent: "PDF" })
+            h("th", { textContent: "ผู้เดินทาง / PASSPORT / TDAC NO. / ที่พักในไทย" }),
+            h("th", { textContent: "วันเข้า – ออก / ไฟล์ต" })
           )
         );
         const tbody = h("tbody", {}, ...slice.map(r => {
           const st = fmtStatus(r.day_diff);
-          const accHead = [r.accommodation_type || "-", r.post_code ? `(${r.post_code})` : ""].filter(Boolean).join(" ");
-          const mailTag = String(r.source_email || "").split("@")[0] || r.source_email || "-";
+          const accHead = [r.accommodation_type || "", r.post_code ? `(${r.post_code})` : ""].filter(Boolean).join(" ");
+          const accFull = [accHead, r.address || ""].filter(Boolean).join(" — ");
           const depLine = r.departure_date
             ? `ออก: ${r.departure_date}${r.departure_flight_no ? " (" + r.departure_flight_no + ")" : ""}`
             : "-";
-          const pdfCell = r.drive_url
-            ? h("a", { class: "ami-pdf-btn", href: r.drive_url, target: "_blank", rel: "noopener", textContent: "📄 PDF" })
-            : h("span", { class: "hud-note", textContent: "-" });
+          const pdfBtn = r.drive_url
+            ? h("div", { style: "margin-top:6px;" }, h("a", { class: "ami-pdf-btn", href: r.drive_url, target: "_blank", rel: "noopener", textContent: "📄 PDF" }))
+            : null;
 
           return h("tr", {},
-            h("td", {}, h("span", { class: "ami-st-pill " + st.cls, textContent: st.text })),
+            h("td", {},
+              h("span", { class: "ami-st-pill " + st.cls, textContent: st.text }),
+              pdfBtn
+            ),
             h("td", {},
               h("div", { class: "ami-pax-name", textContent: r.full_name || "-" }),
               h("div", { class: "ami-pax-sub" },
                 "TDAC: ", h("span", { style: "color:#38bdf8;font-weight:700;", textContent: r.tdac_no || "-" }),
                 " · PP: ", h("span", { class: "tkt", textContent: r.passport_no || "-" })
-              )
+              ),
+              accFull ? h("div", { class: "ami-flt-no", style: "margin-top:4px;white-space:normal;", textContent: "🏠 " + accFull }) : null
             ),
             h("td", {},
               h("div", { class: "ami-dt-date" }, `${r.arrival_date || "-"} · `, h("span", { textContent: r.arrival_flight_no || "-" })),
               h("div", { class: "ami-dt-time", textContent: depLine })
-            ),
-            h("td", {},
-              h("div", { class: "ami-flt-route", textContent: accHead }),
-              h("div", { class: "ami-flt-no", textContent: r.address || "-" })
-            ),
-            h("td", {},
-              h("div", { class: "ami-dt-date", style: "font-size:11.5px;", textContent: r.transaction_date || "-" }),
-              h("span", { class: "ami-st-pill ami-st-today", style: "margin-top:3px;font-size:10.5px;padding:1px 8px;", textContent: mailTag })
-            ),
-            h("td", {}, pdfCell)
+            )
           );
         }));
 
-        const tbl = h("table", { class: "ami-flight-tbl" }, thead, tbody);
+        const tbl = h("table", { class: "ami-flight-tbl", style: "min-width:440px;" }, thead, tbody);
         const foot = h("div", { class: "ami-flight-foot" },
           h("span", { textContent: `แสดง ${start + 1}–${Math.min(start + slice.length, rows.length)} จากทั้งหมด ${rows.length} รายการ (หน้า ${page}/${totalPages})` }),
           h("div", { class: "ami-pager" },
